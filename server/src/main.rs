@@ -41,6 +41,7 @@ struct Server {
     db: Mutex<Connection>,
     questions: Mutex<approvals::Questions>,
     events: broadcast::Sender<V>,
+    alerts: Mutex<HashMap<String, V>>,
     rates: Mutex<HashMap<String, (i64, u64)>>,
     key: p256::SecretKey,
 }
@@ -56,7 +57,7 @@ fn config() -> V {
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
         .filter(V::is_object)
-        .unwrap_or(json!({}))
+        .unwrap_or(V::Null)
 }
 fn setting(name: &str) -> String {
     env::var(format!("PINGTHROUGH_HUB_{}", name.to_uppercase()))
@@ -144,7 +145,10 @@ fn allows(hash: &str, topic: &str, op: &str) -> bool {
         return true;
     }
     let c = config();
-    let user = &c["users"][s(&c["tokens"], hash)];
+    let Some(owner) = c["tokens"][hash].as_str() else {
+        return false;
+    };
+    let user = &c["users"][owner];
     if user["role"] == "admin" {
         return true;
     }
@@ -158,6 +162,9 @@ fn allows(hash: &str, topic: &str, op: &str) -> bool {
 }
 fn phone_can(hash: &str, topic: &str) -> bool {
     let c = config();
+    if c.is_null() && home().join("config.json").exists() {
+        return false;
+    }
     let acl = &c["phone_topics"][hash];
     acl.is_null() || acl.as_array().is_some_and(|a| a.iter().any(|i| i == topic))
 }
@@ -213,6 +220,7 @@ async fn serve(listen: String) -> Result<()> {
         db: Mutex::new(store::open()?),
         questions: Mutex::default(),
         events: broadcast::channel(512).0,
+        alerts: Mutex::default(),
         rates: Mutex::default(),
         key: push::key()?,
     });

@@ -273,10 +273,14 @@ pub fn publish(h: &Hub, who: &str, topic: &str, mut q: Map, body: Bytes, event: 
 fn matrix(h: &Hub, who: &str, data: &V) -> Result<V> {
     let mut rejected = vec![];
     let base = setting("url") + "/";
-    for d in data["notification"]["devices"]
+    let targets = data["notification"]["devices"]
         .as_array()
-        .ok_or_else(|| anyhow::anyhow!("devices"))?
-    {
+        .ok_or_else(|| anyhow::anyhow!("devices"))?;
+    ensure!(
+        base.starts_with("https://") && targets.len() <= 32,
+        "invalid gateway targets"
+    );
+    for d in targets {
         let key = s(d, "pushkey");
         let topic = key
             .strip_prefix(&base)
@@ -286,7 +290,13 @@ fn matrix(h: &Hub, who: &str, data: &V) -> Result<V> {
             .unwrap_or("");
         let q = Map::from([("unifiedpush".into(), "1".into())]);
         let mut msg = data.clone();
-        msg["notification"]["devices"] = json!([d]);
+        let mut target = d.clone();
+        if !target.is_object() || !valid(topic) {
+            rejected.push(key);
+            continue;
+        }
+        target["pushkey"] = json!(format!("{base}{topic}"));
+        msg["notification"]["devices"] = json!([target]);
         if publish(h, who, topic, q, msg.to_string().into(), "message").is_err() {
             rejected.push(key)
         }
@@ -349,7 +359,15 @@ pub async fn handle(State(h): State<Hub>, req: Request) -> Response {
     } else if !matches!(method.as_str(), "PUT" | "POST" | "DELETE") {
         return err(405, "wrong method");
     }
-    let Ok(mut body) = axum::body::to_bytes(req.into_body(), 15 * 1024 * 1024).await else {
+    if method == "DELETE" && parts.len() != 2 {
+        return err(400, "sequence required");
+    }
+    let limit = if path.is_empty() || path == "_matrix/push/v1/notify" {
+        65536
+    } else {
+        15 * 1024 * 1024
+    };
+    let Ok(mut body) = axum::body::to_bytes(req.into_body(), limit).await else {
         return err(413, "too big");
     };
     let mut topic = parts[0].to_string();

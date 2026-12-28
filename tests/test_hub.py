@@ -36,7 +36,7 @@ class Hub(unittest.TestCase):
             r = e
         with r:
             body = r.read()
-            self.assertEqual(r.status, status, path)
+            self.assertEqual(r.status, status, path.partition("?")[0])
             return body
 
     def writer(self):
@@ -127,6 +127,50 @@ class Hub(unittest.TestCase):
         self.assertEqual(shared.read_text(), before)
         shared.write_text("{}")
         self.assertEqual(self.http("/p/example/feed")[0], 403)
+
+    def test_template_unifiedpush_matrix_and_client_actions(self):
+        token = self.writer()
+        data = self.request("/build", {"job": "completed"}, token,
+                            Template="yes", Message="{{ .job | upper }}")
+        self.assertEqual(json.loads(data)["message"], "COMPLETED")
+        binary = self.request("/build?up=1", bytes([255, 0]), token)
+        self.assertEqual(json.loads(binary)["encoding"], "base64")
+        good, foreign = "https://phone.test/build?up=1", "https://other.test/build"
+        payload = {"notification": {"devices": [{"pushkey": good}, {"pushkey": foreign}]}}
+        result = self.request("/_matrix/push/v1/notify", payload, token)
+        self.assertEqual(json.loads(result)["rejected"], [foreign])
+        last = self.request("/build/json?poll=1&since=latest", token=token)
+        self.assertNotIn(foreign, json.loads(last)["message"])
+        result = self.request("/build", b"go", token,
+                              Actions="view, View, https://example.org; broadcast, Share; http, Check, https://example.org/check")
+        self.assertEqual([a["action"] for a in json.loads(result)["actions"]], ["view", "broadcast", "http"])
+
+    def test_local_sockets_assets_and_explicit_phone_allowlist(self):
+        root = Path(self.home.name)
+        self.assertEqual((root / "run").stat().st_mode & 0o777, 0o700)
+        for name in ("read.sock", "in.sock"):
+            self.assertEqual((root / "run" / name).stat().st_mode & 0o777, 0o600)
+        for suffix in ("", "app.webmanifest"):
+            self.assertTrue(self.request(f"/y/{self.token}/" + suffix))
+        self.assertTrue(self.request("/y/sw.js"))
+        self.assertTrue(self.request("/y/icon-180.png").startswith(b"\x89PNG"))
+        self.assertEqual(json.loads(self.cli("status"))["version"], self.cli("--version"))
+        self.assertEqual(self.cli("devices"), "iphone")
+        self.assertEqual(self.cli("version"), self.cli("--version"))
+        for route in ("/ask", "/tell", "/answer"):
+            self.request(route, status=404)
+        config = root / "config.json"
+        raw = config.read_text()
+        self.assertNotIn(self.token, raw)
+        data = json.loads(raw)
+        data["phone_topics"] = {hashlib.sha256(self.token.encode()).hexdigest(): ["allowed"]}
+        config.write_text(json.dumps(data))
+        self.cli("publish", "allowed", "one")
+        self.cli("publish", "private", "two")
+        messages = self.http(f"/p/{self.token}/feed")[1]["messages"]
+        self.assertEqual([m["message"] for m in messages], ["one"])
+        self.cli("remove", "iphone")
+        self.assertEqual(self.http(f"/p/{self.token}/now")[0], 403)
 
     def test_mcp_roundtrip(self):
         calls = [("publish", {"topic": "build", "message": "done"}),

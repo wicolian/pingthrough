@@ -182,7 +182,17 @@ pub async fn handle(State(h): State<Hub>, req: Request) -> Response {
     let q = query(req.uri().query().unwrap_or_default());
     if req.method() == "GET" || req.method() == "HEAD" {
         return match op {
-            "now" => json(h.questions.lock().unwrap().seen(&who, push::public(&h.key))),
+            "now" => {
+                let mut page = h.questions.lock().unwrap().seen(&who, push::public(&h.key));
+                let latest = h.alerts.lock().unwrap().get(&hash).cloned();
+                if let Some(v) = latest
+                    && v["expires"].as_i64() > Some(now())
+                    && alert(&h, &hash, &v)
+                {
+                    page["notification"] = json!({"id":v["id"],"topic":v["topic"],"message":v["message"],"silent":v["priority"]==2||v["sound"]=="none"});
+                }
+                json(page)
+            }
             "stream" => stream::subscribe(h, hash, String::new(), "stream".into(), q, req).await,
             "feed" => match stream::history(&h, &q, |v| {
                 visible(&hash, v) && v["time"].as_i64() <= Some(now())

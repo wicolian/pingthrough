@@ -64,6 +64,7 @@ pub fn history(h: &Hub, q: &Map, accept: impl Fn(&V) -> bool) -> Result<Vec<V>> 
 }
 fn format_event(v: V, kind: &str) -> String {
     match kind {
+        "sse" if v["event"] == "message" => format!("data: {v}\n\n"),
         "sse" => format!("event: {}\ndata: {v}\n\n", s(&v, "event")),
         "raw" => format!("{}\n", s(&v, "message").replace(['\n', '\r'], " ")),
         "ws" => v.to_string(),
@@ -79,6 +80,10 @@ pub async fn subscribe(
     req: Request,
 ) -> Response {
     let phone = kind == "stream";
+    let mut q = q;
+    if phone {
+        q.remove("scheduled");
+    }
     let poll = q.get("poll").is_some_and(|v| yes(v));
     let valid = move |who: &str, topics: &str| {
         if phone {
@@ -100,9 +105,11 @@ pub async fn subscribe(
         let output = |v: V| if phone { phone::item(&h, &who, v) } else { store::public(v) };
         let control = |event: &str| json!({"id": id(12), "event": event, "time": now(), "topic": topics});
         if !poll { yield format_event(control("open"), &kind) }
+        let mut overlapping = 0;
         let mut replayed = std::collections::HashSet::new();
         if poll || q.contains_key("since") {
             let Ok(rows) = history(&h, &q, accept) else { return };
+            overlapping = rx.len();
             for v in rows {
                 if !valid(&who, &topics) { return }
                 replayed.insert(s(&v, "id").to_owned());
@@ -116,8 +123,14 @@ pub async fn subscribe(
             match result {
                 Err(_) => yield format_event(control("keepalive"), &kind),
                 Ok(Err(_)) => break,
-                Ok(Ok(v)) => if accept(&v) && matches(&v, &q) && !replayed.remove(s(&v,"id")) {
-                    yield format_event(output(v), &kind)
+                Ok(Ok(v)) => {
+                    // Only records queued before the snapshot can be duplicates.
+                    // A later emergency retry deliberately has the same message ID.
+                    let duplicate = overlapping > 0 && replayed.contains(s(&v,"id"));
+                    overlapping = overlapping.saturating_sub(1);
+                    if !duplicate && accept(&v) && matches(&v, &q) {
+                        yield format_event(output(v), &kind)
+                    }
                 }
             }
         }

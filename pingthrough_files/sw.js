@@ -10,7 +10,7 @@ let turn = Promise.resolve()                    // two pushes at once must not s
 addEventListener("push", e => e.waitUntil(turn = turn.catch(() => {}).then(show)))    // one that failed must not stop the next
 
 async function show() {
-  let title = "An agent needs you", body = "Open to see it.", tag = "pingthrough"
+  let title = "Pingthrough", body = "Open to see it.", tag = "pingthrough", silent = false
   try {
     const shown = JSON.parse(await text("/y/shown") || "[]")
     const now = await (await fetch(`/p/${await text("/y/link")}/now`, within(6))).json()
@@ -18,9 +18,15 @@ async function show() {
     if (next) {
       title = next.answer === undefined ? `${next.from} asks` : `${next.from} says`; body = next.text; tag = next.id
       await (await store()).put("/y/shown", new Response(JSON.stringify([next.id, ...shown].slice(0, 40))))
+    } else if (now.notification) {
+      // Publishers control only the body. They never supply an agent name, title or approval buttons.
+      title = "Pingthrough notification"
+      body = now.notification.message
+      tag = "message-" + now.notification.id
+      silent = now.notification.silent
     } else body = "The question has ended."
   } catch {}                                    // no connection to the server: still show something, or iOS stops the pushes
-  await registration.showNotification(title, { body, tag, renotify: true, icon: "/y/icon-180.png" })
+  await registration.showNotification(title, { body, tag, silent, renotify: true, icon: "/y/icon-180.png" })
 }
 
 addEventListener("notificationclick", e => {

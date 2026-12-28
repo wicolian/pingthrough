@@ -173,6 +173,16 @@ pub fn wake(h: Hub, msg: Option<&V>, ttl: i64) {
             {
                 continue;
             }
+            // A wakeup carries no content. Keep the last eligible notification separate
+            // from questions, even for a retry or a cache-disabled publication.
+            let mut alerts = h.alerts.lock().unwrap();
+            alerts.retain(|_, m| m["expires"].as_i64() > Some(now()));
+            if let Some(v) = msg {
+                alerts.insert(hash.to_owned(), v.clone());
+            } else {
+                alerts.remove(hash);
+            }
+            drop(alerts);
             let h = h.clone();
             let hash = hash.to_owned();
             tokio::spawn(async move {

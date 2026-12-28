@@ -94,13 +94,16 @@ pub fn publish(h: &Hub, v: V, file: Option<Vec<u8>>, cache: bool) -> Result<V> {
                 params![topic, seq],
             )?;
         }
-        if file.is_some() {
+        if let Some(bytes) = &file {
             let usage: i64 = tx.query_row(
                 "SELECT coalesce(sum(length(upload)),0) FROM messages",
                 [],
                 |r| r.get(0),
             )?;
-            ensure!(usage < 100_000_000, "attachment storage full");
+            ensure!(
+                usage + bytes.len() as i64 <= 100_000_000,
+                "attachment storage full"
+            );
         }
         tx.execute(
             "INSERT INTO messages VALUES(?,?,?,?,?,?,?,?)",
@@ -127,6 +130,12 @@ pub fn publish(h: &Hub, v: V, file: Option<Vec<u8>>, cache: bool) -> Result<V> {
 }
 pub fn deliver(h: &Hub, v: &V) {
     let _ = h.events.send(v.clone());
+    if !s(v, "sequence_id").is_empty() {
+        h.alerts.lock().unwrap().retain(|_, m| {
+            m["topic"] != v["topic"]
+                || (m["id"] != v["sequence_id"] && m["sequence_id"] != v["sequence_id"])
+        });
+    }
     if v["event"] == "message" {
         push::wake(h.clone(), Some(v), 3600)
     }
