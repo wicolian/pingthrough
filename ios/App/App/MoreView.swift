@@ -8,12 +8,13 @@ struct MoreView: View {
     var body: some View {
         Page(tube: .peek, top: 0.355, lift: 150) {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Connected to \(model.name).").headline(34).padding(.horizontal, 24)
+                Text(title).headline(34).padding(.horizontal, 24)
                 Sheet {
                     go(.steps, .symbol("bubble.left"), "Texts", "How Shortcuts hands them over")
                     if model.hub { go(.topics, .symbol("bell"), "Who may ring this phone?", "Always, by day, or never") }
                     go(.accounts, .symbol("qrcode"), "Authenticator accounts", "Copy them from a QR code")
                     go(.lockScreen, .symbol("lock.iphone"), "Questions on the lock screen", "With the web app, on your Home Screen")
+                    if !model.paused { Button { model.pause(true); model.pages = [] } label: { Row(icon: .symbol("pause"), title: "Pause", detail: "Nothing leaves this phone") }.buttonStyle(.plain) }
                     Button { asking = true } label: { Row(icon: .symbol("xmark"), title: "Disconnect", detail: "This phone forgets \(model.name)") }.buttonStyle(.plain)
                     VStack(alignment: .leading, spacing: 10) {
                         Text("What this app cannot do").onest(16.5, 600)
@@ -28,6 +29,11 @@ struct MoreView: View {
         .confirmationDialog("Disconnect from \(model.name)?", isPresented: $asking, titleVisibility: .visible) {
             Button("Disconnect", role: .destructive) { model.disconnect() }
         } message: { Text("This phone stops sending and forgets the link. To cut it off on the server too, run pingthrough remove there.") }
+    }
+
+    private var title: String {
+        if model.paused { return "Paused." }
+        switch model.reach { case .yes, .asking: return "Connected to \(model.name)."; case .no: return "\(model.name) is not answering."; case .removed: return "Not connected." }
     }
 
     private func go(_ page: Model.Page, _ icon: Icon, _ title: String, _ detail: String) -> some View {
