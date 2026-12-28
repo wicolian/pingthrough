@@ -13,10 +13,11 @@ futures-util = "0.3"
 rand = "0.9"
 regex = "1"
 reqwest = { version="0.12", default-features=false, features=["rustls-tls","json"] }
-rusqlite = { version="0.37", features=["bundled"] }
+rusqlite = { version="0.44", features=["bundled"] }
 serde_json = "1"
+socket2 = "0.6"
 sha2 = "0.10"
-p256 = {version="0.13",features=["pem","ecdsa"]}
+p256 = {version="0.14",features=["pem","ecdsa","getrandom"]}
 tokio = {version="1",features=["full"]}
 unicode-normalization = "0.1"
 url = "2"

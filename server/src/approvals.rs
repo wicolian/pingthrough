@@ -7,7 +7,34 @@ use std::{
 use tokio::sync::oneshot;
 use unicode_normalization::UnicodeNormalization;
 
+// The HTTP future can still be alive when the peer has already hung up.
+// Check the nonblocking socket at decision time, without consuming any data.
+#[derive(Clone)]
+pub struct AgentPeer(Option<Arc<socket2::Socket>>);
+
+impl axum::extract::connect_info::Connected<axum::serve::IncomingStream<'_, UnixListener>>
+    for AgentPeer
+{
+    fn connect_info(stream: axum::serve::IncomingStream<'_, UnixListener>) -> Self {
+        Self(
+            socket2::SockRef::from(stream.io())
+                .try_clone()
+                .ok()
+                .map(Arc::new),
+        )
+    }
+}
+impl AgentPeer {
+    fn waiting(&self) -> bool {
+        self.0.as_ref().is_some_and(|socket| {
+            matches!(socket.peek(&mut [std::mem::MaybeUninit::uninit()]),
+                     Err(e) if e.kind() == std::io::ErrorKind::WouldBlock)
+        })
+    }
+}
+
 struct Pending {
+    peer: AgentPeer,
     item: V,
     started: Instant,
     end: Instant,
@@ -66,7 +93,8 @@ impl Questions {
             return false;
         };
         let p = self.open.remove(i);
-        let accepted = Instant::now() < p.end && p.reply.send(result.clone()).is_ok();
+        let accepted =
+            Instant::now() < p.end && p.peer.waiting() && p.reply.send(result.clone()).is_ok();
         if accepted {
             self.record(p.item, result, who)
         } else {
@@ -126,7 +154,7 @@ impl Drop for Withdraw {
             .close(&self.1, json!({"answer":"no answer"}), "");
     }
 }
-pub async fn ask(h: Hub, q: Map, tell: bool) -> Response {
+pub async fn ask(h: Hub, q: Map, tell: bool, peer: AgentPeer) -> Response {
     let text = plain(q.get("text").map_or("", String::as_str));
     let who: String = plain(q.get("from").map_or("", String::as_str))
         .chars()
@@ -152,6 +180,9 @@ pub async fn ask(h: Hub, q: Map, tell: bool) -> Response {
         push::wake(h, None, 43200);
         return json(json!({"ok":true}));
     }
+    if !peer.waiting() {
+        return err(409, "caller unavailable");
+    }
     let (reply, rx) = oneshot::channel();
     let started = Instant::now();
     let duration = Duration::from_secs_f64(wait);
@@ -161,6 +192,7 @@ pub async fn ask(h: Hub, q: Map, tell: bool) -> Response {
             return err(429, "five questions already open");
         }
         qs.open.push(Pending {
+            peer,
             item,
             started,
             end: started + duration,

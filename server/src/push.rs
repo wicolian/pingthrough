@@ -1,9 +1,9 @@
 use super::*;
-use p256::pkcs8::{DecodePrivateKey, EncodePrivateKey};
+use p256::pkcs8::EncodePrivateKey;
 use p256::{
     SecretKey,
     ecdsa::{Signature, SigningKey, signature::Signer},
-    elliptic_curve::{rand_core::OsRng, sec1::ToEncodedPoint},
+    elliptic_curve::{Generate, sec1::ToSec1Point},
 };
 use std::net::{IpAddr, SocketAddr};
 use url::Url;
@@ -11,16 +11,14 @@ use url::Url;
 pub fn key() -> Result<SecretKey> {
     let p = home().join("push/key.pem");
     if !p.exists() {
-        let key = SecretKey::random(&mut OsRng);
+        let key = SecretKey::generate();
         save(&p, key.to_pkcs8_pem(Default::default())?.as_bytes())?;
     }
     let pem = fs::read_to_string(p)?;
-    SecretKey::from_pkcs8_pem(&pem)
-        .or_else(|_| SecretKey::from_sec1_pem(&pem))
-        .map_err(|_| anyhow::anyhow!("invalid push key"))
+    SecretKey::from_pem(&pem).map_err(|_| anyhow::anyhow!("invalid push key"))
 }
 pub fn public(k: &SecretKey) -> String {
-    URL_SAFE_NO_PAD.encode(k.public_key().to_encoded_point(false))
+    URL_SAFE_NO_PAD.encode(k.public_key().to_sec1_point(false))
 }
 fn pass(k: &SecretKey, origin: &str) -> String {
     let enc = |v: V| URL_SAFE_NO_PAD.encode(v.to_string());
@@ -199,7 +197,7 @@ mod tests {
 
     #[test]
     fn browser_key_verifies_vapid_audience_and_signature() {
-        let key = SecretKey::random(&mut OsRng);
+        let key = SecretKey::generate();
         let auth = pass(&key, "https://push.example.org");
         let (jwt, published) = auth
             .strip_prefix("vapid t=")

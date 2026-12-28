@@ -1,7 +1,11 @@
 use super::*;
 use tokio::io::{AsyncBufReadExt, BufReader};
 
-pub async fn agent(State(h): State<Hub>, req: Request) -> Response {
+pub async fn agent(
+    State(h): State<Hub>,
+    axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<approvals::AgentPeer>,
+    req: Request,
+) -> Response {
     let path = req.uri().path().to_string();
     let q = query(req.uri().query().unwrap_or_default());
     if path == "/publish" && req.method() == "POST" {
@@ -28,7 +32,7 @@ pub async fn agent(State(h): State<Hub>, req: Request) -> Response {
     let arg = |k: &str| q.get(k).map_or("", String::as_str);
     match path.as_str() {
         "/health" => json(json!({"ok":true,"version":env!("CARGO_PKG_VERSION")})),
-        "/ask" | "/tell" => approvals::ask(h, q, path == "/tell").await,
+        "/ask" | "/tell" => approvals::ask(h, q, path == "/tell", peer).await,
         "/receipt" => json(store::public(pushover::receipt(
             &h.db.lock().unwrap(),
             arg("id"),
@@ -179,6 +183,10 @@ async fn tool(name: &str, mut a: V) -> Result<V> {
                 },
                 "choices do not match tool"
             );
+            ensure!(
+                !s(&a, "question").trim().is_empty(),
+                "non-empty question required"
+            );
             a["text"] = a["question"].clone();
             "ask"
         }
@@ -232,6 +240,14 @@ fn option(a: &mut Vec<String>, k: &str, default: &str) -> Result<String> {
     }
 }
 fn admin(cmd: &str, args: &[String]) -> Result<()> {
+    // Atomic replacement changes the config inode. Lock a stable sibling through rename.
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .open(home().join("config.lock"))?;
+    lock.lock()?;
     let path = home().join("config.json");
     let mut c = if path.exists() {
         serde_json::from_slice(&fs::read(&path)?)?

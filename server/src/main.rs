@@ -203,7 +203,11 @@ impl Server {
     }
 }
 async fn guard(req: Request, next: axum::middleware::Next) -> Response {
-    let mut r = if same_site(req.headers()) {
+    // Typed URLs and links from another app are ordinary entry points.
+    // Only static assets may bypass origin checks, never the paired API.
+    let asset =
+        matches!(req.method().as_str(), "GET" | "HEAD") && req.uri().path().starts_with("/y/");
+    let mut r = if asset || same_site(req.headers()) {
         next.run(req).await
     } else {
         err(403, "foreign origin")
@@ -269,7 +273,10 @@ async fn serve(listen: String) -> Result<()> {
     let input = bind("in.sock")?;
     tokio::spawn(store::schedule(hub));
     tokio::try_join!(
-        axum::serve(read, agent),
+        axum::serve(
+            read,
+            agent.into_make_service_with_connect_info::<approvals::AgentPeer>()
+        ),
         axum::serve(input, public.clone()),
         axum::serve(tcp, public)
     )?;
