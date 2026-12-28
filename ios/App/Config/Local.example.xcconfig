@@ -1,0 +1,5 @@
+// Copy this file to Local.xcconfig (git ignores it) and fill in both lines.
+// Team id: Xcode, Settings, Apple Accounts, your name, or the 10 characters under "Organizational Unit" of your certificate in Keychain Access.
+DEVELOPMENT_TEAM = ABCDE12345
+// Any id that nobody else uses. Two people cannot share one.
+PINGTHROUGH_ID = com.example.pingthrough
