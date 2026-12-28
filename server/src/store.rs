@@ -8,7 +8,7 @@ pub fn open() -> Result<Connection> {
         fs::Permissions::from_mode(0o600),
     )?;
     if ready(&db) {
-        init(&db)?
+        db.pragma_update(None, "journal_mode", "WAL")?;
     }
     Ok(db)
 }
@@ -16,6 +16,10 @@ fn ready(db: &Connection) -> bool {
     db.table_exists(None, "messages").unwrap_or(false)
 }
 pub fn init(db: &Connection) -> Result<()> {
+    if ready(db) {
+        return Ok(());
+    }
+    db.pragma_update(None, "journal_mode", "WAL")?;
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS messages(
  id TEXT PRIMARY KEY,topic TEXT,seq TEXT,due INTEGER,expires INTEGER,

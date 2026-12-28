@@ -52,21 +52,45 @@ fn home() -> PathBuf {
             PathBuf::from(env::var_os("HOME").expect("HOME")).join(".config/pingthrough-hub")
         })
 }
-fn config() -> V {
-    fs::read(home().join("config.json"))
+// Recheck file identity for every authorization, including live stream events.
+// A single publication to many subscribers should only parse the ACL once.
+fn config() -> Arc<V> {
+    use std::os::unix::fs::MetadataExt;
+    type Snapshot = ((u64, u64, i64, i64), Arc<V>);
+    static CACHE: Mutex<Option<Snapshot>> = Mutex::new(None);
+    let path = home().join("config.json");
+    let Ok(m) = fs::metadata(&path) else {
+        return Arc::new(V::Null);
+    };
+    let stamp = (m.dev(), m.ino(), m.ctime(), m.ctime_nsec());
+    let mut cache = CACHE.lock().unwrap();
+    if let Some((old, v)) = cache.as_ref()
+        && *old == stamp
+    {
+        return v.clone();
+    }
+    let value = fs::read(path)
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
         .filter(V::is_object)
-        .unwrap_or(V::Null)
+        .unwrap_or(V::Null);
+    let value = Arc::new(value);
+    *cache = Some((stamp, value.clone()));
+    value
 }
 fn setting(name: &str) -> String {
-    env::var(format!("PINGTHROUGH_HUB_{}", name.to_uppercase()))
-        .unwrap_or_else(|_| s(&config(), name).into())
+    env::var(format!("PINGTHROUGH_HUB_{}", name.to_uppercase())).unwrap_or_else(|_| {
+        match &config()[name] {
+            V::String(s) => s.clone(),
+            V::Number(n) => n.to_string(),
+            _ => String::new(),
+        }
+    })
 }
 fn devices() -> V {
     let path = setting("devices_file");
     if path.is_empty() {
-        return config()["devices"].take();
+        return config()["devices"].clone();
     }
     fs::read(path)
         .ok()
