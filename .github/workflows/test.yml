@@ -1,0 +1,18 @@
+name: Test
+on:
+  push: {paths-ignore: [android/**]}
+  pull_request:
+permissions: {contents: read}
+jobs:
+  test:
+    strategy:
+      matrix: {os: [ubuntu-latest, macos-latest], python: ["3.10", "3.14"]}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "${{ matrix.python }}"}
+      - run: python tests/test_pingthrough.py
+      - run: pip install -q . && cd / && pingthrough --version
+      - run: python ios/make_shortcuts.py /tmp/unsigned

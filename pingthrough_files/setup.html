@@ -17,7 +17,7 @@ ol.steps{list-style:none;margin:28px 0 0;padding:0;counter-reset:s}
 ol.steps>li{counter-increment:s;position:relative;padding:0 0 28px 44px}
 ol.steps>li::before{content:counter(s);position:absolute;left:0;top:-1px;width:28px;height:28px;border-radius:50%;border:1.5px solid var(--line);display:grid;place-items:center;font-size:15px;font-weight:600}
 ol.steps>li:not(:last-child)::after{content:"";position:absolute;left:14px;top:34px;bottom:6px;width:1.5px;background:var(--line)}
-ul{margin:0 0 12px;padding-left:20px}li li,ul>li{margin:4px 0}
+ul{list-style:disc;margin:0 0 12px;padding-left:20px}li li,ul>li{margin:4px 0}
 .button{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;border:0;border-radius:12px;font:600 17px/1.2 inherit;font-family:inherit;font-size:17px;font-weight:600;background:var(--go);color:var(--on-go);text-decoration:none;cursor:pointer;touch-action:manipulation}
 .button.quiet{background:var(--panel);color:var(--ink);border:1px solid var(--line)}
 .button:active{opacity:.8}.button:focus-visible,summary:focus-visible{outline:3px solid var(--go);outline-offset:3px}
@@ -25,18 +25,26 @@ details{border-top:1px solid var(--line);padding:14px 0}summary{cursor:pointer;f
 #live{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:14px 20px calc(14px + env(safe-area-inset-bottom))}
 #live div{max-width:34rem;margin:0 auto;font-weight:600}#live small{display:block;font-weight:400;font-size:15px;color:var(--soft)}
 #live.good strong{color:var(--good)}#live.bad strong{color:var(--bad)}strong{font-weight:600}
+code{font:15px ui-monospace,monospace;background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:1px 5px}
 [hidden]{display:none!important}
 </style>
 <main>
   <h1>Connect this phone</h1>
-  <p class="soft">Sign-in codes sent to this phone will go to <strong id="host"></strong>, your own server. No other company is in between.</p>
+  <p class="soft">Sign-in codes sent to this phone will go to <strong id="host"></strong>, your own server.</p>
 
   <section id="iphone" hidden>
     <ol class="steps">
       <li><h2>Copy your link</h2><p class="soft">It is a secret. Only this phone needs it.</p><button class="button" data-copy>Copy link</button></li>
-      <li><h2>Add the shortcut</h2><p class="soft">When it asks, paste the link.</p><a class="button" href="/ios/codes.shortcut">Add “Pingthrough codes”</a></li>
-      <li><h2>Turn it on</h2><p class="soft">iOS adds it switched off.</p>
-        <ul><li>Open <strong>Pingthrough codes</strong> in Shortcuts and tap <strong>Edit</strong>.</li>
+      <li data-ready><h2>Add the shortcut</h2><p class="soft">When it asks, paste the link.</p><a class="button" href="/ios/codes.shortcut">Add “Pingthrough codes”</a></li>
+      <li data-byhand hidden><h2>Make the shortcut</h2><p class="soft">It has one trigger and one step. This takes about two minutes.</p>
+        <ul><li>In Shortcuts tap <strong>+</strong>, then <strong>Edit</strong>, then <strong>Automation</strong>, and choose <strong>Message</strong>.</li>
+        <li>Set <strong>Message Contains</strong> to one space, so that every text starts it.</li>
+        <li>Add the action <strong>Get Contents of URL</strong> and paste your link as the URL.</li>
+        <li>Open the action’s arrow. Set <strong>Method</strong> to <strong>POST</strong> and <strong>Request Body</strong> to <strong>JSON</strong>.</li>
+        <li>Add a <strong>Text</strong> field with the key <code>text</code> and the value <strong>Shortcut Input</strong>.</li>
+        <li>Add another with the key <code>sender</code>. Its value is <strong>Shortcut Input</strong> too: tap it and choose <strong>Sender</strong>.</li></ul></li>
+      <li><h2>Turn it on</h2><p class="soft">iOS leaves a new trigger switched off.</p>
+        <ul><li>Open the shortcut and tap <strong>Edit</strong>.</li>
         <li>Tap the arrow on the message trigger at the top.</li>
         <li>Turn <strong>Automation</strong> on and <strong>Confirm Before Run</strong> off.</li>
         <li>Tap <strong>ⓘ</strong>, then <strong>Privacy</strong>, and turn on <strong>Allow Running When Locked</strong>.</li></ul></li>
@@ -44,8 +52,11 @@ details{border-top:1px solid var(--line);padding:14px 0}summary{cursor:pointer;f
     </ol>
     <details><summary>Also send app notifications (iOS 27)</summary>
       <p class="soft">Your server keeps these only after you run <strong>pingthrough keep all</strong> on it. Codes from apps work either way.</p>
-      <ul><li>Copy the link again, then add the shortcut and paste it.</li><li>Tap <strong>Edit</strong>, then the arrow on the trigger, and pick the apps.</li><li>Turn on the same switches as in step 3.</li></ul>
-      <a class="button quiet" href="/ios/alerts.shortcut">Add “Pingthrough alerts”</a></details>
+      <div data-ready><ul><li>Copy the link again, then add the shortcut and paste it.</li><li>Tap <strong>Edit</strong>, then the arrow on the trigger, and pick the apps.</li><li>Turn on the same switches as in step 3.</li></ul>
+      <a class="button quiet" href="/ios/alerts.shortcut">Add “Pingthrough alerts”</a></div>
+      <div data-byhand hidden><ul><li>Make a second shortcut the same way, with the trigger <strong>Notification</strong>. Pick the apps.</li>
+      <li>Use the keys <code>app</code>, <code>sender</code> and <code>text</code> with the notification’s <strong>App</strong>, <strong>Title</strong> and <strong>Body</strong>.</li>
+      <li>Turn on the same switches as in step 3.</li></ul></div></details>
   </section>
 
   <section id="android" hidden>
@@ -65,7 +76,7 @@ details{border-top:1px solid var(--line);padding:14px 0}summary{cursor:pointer;f
   </section>
 
   <details><summary>What is sent, and what is kept</summary>
-    <p class="soft">Each text message goes from this phone to your server over an encrypted connection. The server keeps only sign-in codes, in memory, for five minutes and one use. Messages about money or identity are dropped on arrival. Nothing is written to disk.</p></details>
+    <p class="soft">Each message goes from this phone to your server over an encrypted connection. Unless you chose to keep all, the server holds only sign-in codes, in memory, for five minutes and one use. Messages about money or identity are dropped on arrival. Nothing is written to disk.</p></details>
 </main>
 <div id="live" role="status"><div><strong id="state">Checking the link…</strong><small id="detail"></small></div></div>
 <script>
@@ -79,6 +90,9 @@ document.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
   catch { prompt("Copy this:", b.dataset.copy ? location.href : link) }
   setTimeout(() => b.textContent = label, 1800)
 })
+if (phone === "iphone") fetch("/ios/codes.shortcut", { method: "HEAD" }).then(r => {
+  document.querySelectorAll("[data-ready]").forEach(e => e.hidden = !r.ok); document.querySelectorAll("[data-byhand]").forEach(e => e.hidden = r.ok)
+}).catch(() => {})
 const say = (kind, state, detail = "") => { $("live").className = kind; $("state").textContent = state; $("detail").textContent = detail }
 const words = { kept: ["good", "It works", "A message arrived and your agents can read it."],
   duplicate: ["good", "It works", "The same code arrived twice, so one was dropped."],

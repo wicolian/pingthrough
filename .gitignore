@@ -11,3 +11,4 @@ local.properties
 *.apk
 .DS_Store
 ios/unsigned/
+uv.lock

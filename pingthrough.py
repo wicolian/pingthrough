@@ -26,7 +26,6 @@ RUN = Path(os.environ["XDG_RUNTIME_DIR"]) / "pingthrough" if os.environ.get("XDG
 if "PINGTHROUGH_HOME" in os.environ: RUN = HOME / "run"
 CODE_TTL, MESSAGE_TTL, MAX_MESSAGES, MAX_BODY = 300, 3600, 300, 64 * 1024
 FILES = Path(__file__).resolve().parent / "pingthrough_files"
-RELEASES = "https://github.com/wicolian/pingthrough/releases/latest"
 
 # ---------------------------------------------------------------- what is a code, what is private
 
@@ -154,6 +153,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         return self.read_side() if self.server.reads else self.phone_side()
+    do_HEAD = do_GET
 
     def phone_side(self):
         config, path = load(), self.path.split("?")[0]
@@ -163,7 +163,9 @@ class Handler(BaseHTTPRequestHandler):
                 Content_Security_Policy="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'")
         if path in ("/ios/codes.shortcut", "/ios/alerts.shortcut"):
             name = {"codes": "Pingthrough codes", "alerts": "Pingthrough alerts"}[path[5:-9]]
-            return self.answer(200, (FILES / f"{name}.shortcut").read_bytes(), "application/octet-stream",
+            signed = FILES / f"{name}.shortcut"
+            if not signed.exists(): return self.answer(404, {"error": "no signed file in this version"})
+            return self.answer(200, signed.read_bytes(), "application/octet-stream",
                                Content_Disposition=f'attachment; filename="{name}.shortcut"')
         name = self.device(config)
         if not name: return self.answer(403 if path.startswith("/p/") else 404, {"error": "unknown device" if path.startswith("/p/") else "not found"})
