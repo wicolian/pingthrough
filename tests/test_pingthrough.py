@@ -213,6 +213,22 @@ class Server(unittest.TestCase):
             for x, c in enumerate(row): screen.putpixel((x, 2 * y), 0 if c in "▀█" else 255); screen.putpixel((x, 2 * y + 1), 0 if c in "▄█" else 255)
         self.assertEqual([b.text for b in zxingcpp.read_barcodes(screen.resize((screen.width * 8, screen.height * 8)))], [link])
 
+    def test_pages_get_everything_from_this_server_and_nothing_else_is_served(self):
+        def get(path):
+            try:
+                with urllib.request.urlopen(self.address + path, timeout=10) as r: return r.status, r.headers, r.read()
+            except urllib.error.HTTPError as e: return e.code, e.headers, b""
+        wanted = {"/jsQR.js", "/y/sw.js", "/look/look.js", "/look/look.css"}
+        for page in ("/setup", "/accounts", f"/y/{self.token}/"):
+            status, headers, body = get(page); policy = headers["Content-Security-Policy"]; self.assertEqual(status, 200)
+            self.assertIn("default-src 'none'", policy); self.assertNotRegex(policy, r"https?:|\*|data:|blob:|unsafe-eval")
+            wanted |= set(re.findall(r"""["'`](/(?:look|y)/[\w-]+\.\w+)""", body.decode()))
+        for name in re.findall(r"show\(.*?\)|data-pic=\"\w+\"", "".join(get(p)[2].decode() for p in ("/setup", "/accounts", f"/y/{self.token}/"))):
+            wanted |= {f"/look/{n}{night}.webp" for n in re.findall(r"\"(\w+)\"", name) if n not in ("ask", "bad") for night in ("", "-night")}
+        self.assertGreater(len(wanted), 20)
+        for path in wanted: self.assertEqual(get(path)[0], 200, path)
+        for path in ("/look/../config.json", "/look/%2e%2e/config.json", "/look/..", "/look/", "/look/../../pingthrough.py"): self.assertEqual(get(path)[0], 404, path)
+
     def test_an_mcp_client_can_wait_for_a_code(self):
         self.phone("771206 is your GitHub code")
         calls = [{"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}, {"method": "notifications/initialized"},

@@ -23,7 +23,7 @@ Messages live in memory only: codes for 5 minutes and one use, notifications for
 Text about money or identity is dropped on arrival. No message is written to disk or to a log.
 Authenticator accounts are different: their keys must be stored, in a file that only your user can read.
 """
-import base64, collections, contextlib, fcntl, functools, glob, hashlib, hmac, http.client, itertools, json, os, re, secrets, select, shlex, shutil, socket
+import base64, collections, contextlib, fcntl, functools, glob, gzip, hashlib, hmac, http.client, itertools, json, os, re, secrets, select, shlex, shutil, socket
 import socketserver, subprocess, sys, threading, time, unicodedata, urllib.parse
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
@@ -334,6 +334,11 @@ def push(name, device, wait):
 # ---------------------------------------------------------------- the server
 
 
+PAGE_POLICY = ("default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self'; font-src 'self'; "
+               "base-uri 'none'; form-action 'none'")
+LOOK_TYPES = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".webp": "image/webp", ".png": "image/png", ".woff2": "font/woff2"}
+
+
 class Handler(BaseHTTPRequestHandler):
     timeout, server_version, sys_version, questions = 330, "pingthrough", "", Questions()
     def log_message(self, *a): pass
@@ -342,9 +347,14 @@ class Handler(BaseHTTPRequestHandler):
         body = json.dumps(body).encode() if kind == "application/json" else body
         self.send_response(status)
         for k, v in {"Content-Type": kind, "Content-Length": len(body), "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
-                     "X-Content-Type-Options": "nosniff", **headers}.items(): self.send_header(k.replace("_", "-"), str(v))
+                     "X-Content-Type-Options": "nosniff", **{k.replace("_", "-"): v for k, v in headers.items()}}.items(): self.send_header(k, str(v))
         self.end_headers()
         if self.command != "HEAD": self.wfile.write(body)
+
+    def look(self, file):
+        """Pictures, type and scripts that are the same for everyone and hold no secret, so a browser may keep them for an hour."""
+        body, kind = file.read_bytes(), LOOK_TYPES.get(file.suffix, "text/plain; charset=utf-8"); small = kind.startswith("text/") and "gzip" in self.headers.get("Accept-Encoding", "")
+        self.answer(200, gzip.compress(body, 6, mtime=0) if small else body, kind, Cache_Control="public, max-age=3600", Vary="Accept-Encoding", **({"Content_Encoding": "gzip"} if small else {}))
 
     def device(self, config):
         if not self.path.startswith(("/p/", "/y/")): return None
@@ -358,11 +368,10 @@ class Handler(BaseHTTPRequestHandler):
     def phone_side(self):
         config, path = load(), self.path.split("?")[0]
         if path == "/health": return self.answer(200, {"ok": True, "app": "pingthrough"})
-        if path in ("/setup", "/accounts"):
-            return self.answer(200, (FILES / f"{path[1:]}.html").read_bytes(), "text/html; charset=utf-8", X_Frame_Options="DENY",
-                Content_Security_Policy="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'")
-        if path in ("/jsQR.js", "/y/sw.js"):
-            return self.answer(200, (FILES / path.split("/")[-1]).read_bytes(), "text/javascript; charset=utf-8", Content_Security_Policy="default-src 'none'; connect-src 'self'; img-src 'self'")
+        if path in ("/setup", "/accounts"): return self.answer(200, (FILES / f"{path[1:]}.html").read_bytes(), "text/html; charset=utf-8", X_Frame_Options="DENY", Content_Security_Policy=PAGE_POLICY)
+        if path == "/jsQR.js": return self.look(FILES / "jsQR.js")
+        if path == "/y/sw.js": return self.answer(200, (FILES / "sw.js").read_bytes(), "text/javascript; charset=utf-8", Content_Security_Policy="default-src 'none'; connect-src 'self'; img-src 'self'")
+        if re.fullmatch(r"/look/[\w-]+\.\w+", path) and (FILES / path[1:]).is_file(): return self.look(FILES / path[1:])
         if path in ("/y/icon-180.png", "/y/icon-512.png"): return self.answer(200, (FILES / path[3:]).read_bytes(), "image/png")
         if path.startswith("/a/"): return self.answer(200 if self.may_add_accounts(config) else 403, {"ok": self.may_add_accounts(config)})
         if path in ("/ios/codes.shortcut", "/ios/alerts.shortcut"):
@@ -373,8 +382,7 @@ class Handler(BaseHTTPRequestHandler):
                                Content_Disposition=f'attachment; filename="{name}.shortcut"')
         name, part = self.device(config), path.split("/")
         if part[1] == "y" and part[3:] == [""]:                # for a removed link too: the page itself says so
-            return self.answer(200 if name else 403, (FILES / "yesno.html").read_bytes(), "text/html; charset=utf-8", X_Frame_Options="DENY",
-                Content_Security_Policy="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'")
+            return self.answer(200 if name else 403, (FILES / "yesno.html").read_bytes(), "text/html; charset=utf-8", X_Frame_Options="DENY", Content_Security_Policy=PAGE_POLICY + "; manifest-src 'self'")
         if name and part[1] == "y" and part[3:] == ["app.webmanifest"]: return self.answer(200, (FILES / part[3]).read_bytes(), "application/manifest+json")
         if name and part[1] == "p" and part[3:] == ["now"]:
             try: key = push_key()

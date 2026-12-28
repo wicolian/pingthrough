@@ -150,4 +150,4 @@ shortcuts sign --mode anyone --input "unsigned/Pingthrough codes.shortcut" --out
 
 ## Work on it
 
-`python3 tests/test_pingthrough.py` starts a real server and talks to it the way a phone and an agent do. `uv run --no-project --with zxing-cpp --with pillow python tests/test_pingthrough.py` also runs the tests that read pictures. MIT licence. The QR reader is [jsQR](https://github.com/cozmo/jsQR) (Apache-2.0).
+`python3 tests/test_pingthrough.py` starts a real server and talks to it the way a phone and an agent do. `uv run --no-project --with zxing-cpp --with pillow python tests/test_pingthrough.py` also runs the tests that read pictures. MIT licence. The QR reader is [jsQR](https://github.com/cozmo/jsQR) (Apache-2.0). The typeface is Onest (SIL Open Font License). The app icons belong to their owners: [more](pingthrough_files/look/LICENSES.txt).
