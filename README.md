@@ -148,14 +148,20 @@ python3 ios/make_shortcuts.py unsigned
 shortcuts sign --mode anyone --input "unsigned/Pingthrough codes.shortcut" --output "Pingthrough codes.shortcut"
 ```
 
-## Optional Rust notification hub
+## The hub: topics, receipts and live streams
 
-Run the [hub alongside Python](docs/hub.md) to publish private topics, subscribe,
-track delivery receipts and ask for decisions. It has its own directory and sockets.
-Keep the Python service for pairing, incoming phone messages and authenticator accounts.
-See [phone API](docs/phone-api.md), [tested client compatibility](docs/compatibility.md)
-and [the split between servers](docs/parity.md) before moving any callers.
+Want your scripts and servers to reach your phone too? The hub is a second program for that. It uses the same address, the same phones and the same command.
+
+```sh
+pingthrough hub on
+pingthrough publish build "Job complete"         # a notification on your phones
+pingthrough subscribe build --since all --wait 0 # read a topic, as JSON
+pingthrough hub off                              # back to pingthrough alone, nothing lost
+```
+
+You [build it once](docs/hub.md#add-the-program) for now, because there is no release yet. Other machines publish to `https://YOUR.HOST/build` with [a token](docs/hub.md#access-and-publishing), the way ntfy clients do.
+See also the [phone API](docs/phone-api.md), the [tested clients](docs/compatibility.md) and [which program does what](docs/parity.md).
 
 ## Work on it
 
-`python3 tests/test_pingthrough.py` starts a real server and talks to it the way a phone and an agent do. `uv run --no-project --with zxing-cpp --with pillow python tests/test_pingthrough.py` also runs the tests that read pictures. MIT licence. The QR reader is [jsQR](https://github.com/cozmo/jsQR) (Apache-2.0). The typeface is Onest (SIL Open Font License). The app icons belong to their owners: [more](pingthrough_files/look/LICENSES.txt).
+`python3 tests/test_pingthrough.py` starts a real server and talks to it the way a phone and an agent do. `uv run --no-project --with zxing-cpp --with pillow python tests/test_pingthrough.py` also runs the tests that read pictures. With a built hub, `PINGTHROUGH_HUB_BIN=/path/to/it python3 tests/test_one_command.py` tests the two together. MIT licence. The QR reader is [jsQR](https://github.com/cozmo/jsQR) (Apache-2.0). The typeface is Onest (SIL Open Font License). The app icons belong to their owners: [more](pingthrough_files/look/LICENSES.txt).

@@ -1,119 +1,76 @@
-# Running the Rust notification hub beside Python
+# The hub: topics, receipts and live streams
 
-This is an opt-in companion. Keep Python running. It owns setup, pairing, incoming phone
-messages, the original inbox and authenticator accounts. The hub owns notifications,
-delivery receipts and explicit decisions. Install it as `pingthrough-hub` so the old
-command keeps working. The hub never connects to the Python agent socket.
+pingthrough works without this. The hub is a second program that adds private topics that scripts and
+servers publish to, delivery receipts, live streams for apps, and the ntfy and Pushover addresses that
+existing tools know. You keep one address, one command and the phones you have.
 
-## Install
-
-Build on the target system with stable Rust, a C compiler and Cargo. For a static Linux
-build install musl tools, add the matching Rust target, and use that target for Cargo.
+## Turn it on
 
 ```sh
-target="$(uname -m)-unknown-linux-musl"
-rustup target add "$target"
-CARGO_BUILD_JOBS=2 nice -n 19 cargo build --locked --release --manifest-path server/Cargo.toml --target "$target"
-install -m 755 "server/target/$target/release/pingthrough" "$BIN_DIR/pingthrough-hub"
+pingthrough hub on
 ```
 
-On macOS omit the target option and install from `server/target/release`. The pages,
-TLS roots and SQLite ship with the program. macOS uses its system runtime.
-
-Set `BIN_DIR` to an installation directory on PATH, `HUB_DIR` to a new private directory,
-`PAIRING_FILE` to the existing pairing config file and `PUBLIC_ORIGIN` to your HTTPS origin
-without a trailing slash. Set the same hub environment for the daemon and each CLI or MCP client.
+That is all, once the program is on the machine. `pingthrough setup` does it too when it finds the program.
+There is nothing to tap on a phone, no second address and nothing to change in your proxy. Then:
 
 ```sh
-export PINGTHROUGH_HUB_HOME="$HUB_DIR"
-export PINGTHROUGH_HUB_URL="$PUBLIC_ORIGIN"
-export PINGTHROUGH_HUB_DEVICES_FILE="$PAIRING_FILE"
-pingthrough-hub devices
-pingthrough-hub serve --listen 127.0.0.1:8796
+pingthrough publish build "Job complete"     # a notification on your phones
+pingthrough ask "Continue the build?"         # the same command as before, with the same exit codes
+pingthrough status                            # says if the hub runs
+pingthrough hub off                           # back to pingthrough alone
 ```
 
-Run the last line in a **separate** supervised service named `pingthrough-hub`. Disable core
-dumps. Use a private local filesystem. The owner must be the only user with access to
-the hub directory, agent socket and Python configuration. The hub reads the external
-JSON file on pairing checks, uses only its devices map of names to SHA-256 hashes and
-never writes it. Malformed or missing external pairing data grants no phones access.
-Pair and revoke through Python. Without an external file, use `pingthrough-hub add NAME`
-and `pingthrough-hub remove NAME` for independent pairing. Add prints the secret URL once.
+`hub off` keeps the hub's messages, topics and tokens for the next `hub on`. Your phones, accounts and codes
+never move, and notifications stay on. A question that is open when the hub stops ends with an error, never with a yes.
 
-The hub default directory is the user's .config/pingthrough-hub. The Python home
-variable has no effect. Files include config.json, messages.sqlite and its WAL,
-push/key.pem and push/HASH.json. The separate run directory is 0700 and contains
-0600 read.sock (agent) and in.sock (phone). Only in.sock may be proxied.
+## Add the program
 
-## One HTTPS origin
+There is no release to download yet, so build it once with stable Rust and a C compiler (Linux or macOS):
 
-Save the current proxy configuration. Stop issuing new questions, let open questions
-finish and close old approval pages. Keep the Python service and all its data in place.
-At the TLS terminator route by path, in this order.
-
-| Path | Destination |
-|---|---|
-| /p/TOKEN/{now,answer,push,feed,stream,ack,act,read,topics,glances}, /p/TOKEN/file/*, /y/* and /look/* | hub in.sock or loopback port 8796 |
-| /p/TOKEN and every remaining /p/*, /setup, /accounts, /a/*, /jsQR.js, /ios/* | existing Python phone upstream |
-| /1/*, /v1/health, /_matrix/push/v1/notify, /metrics, /file/*, root JSON and topic paths | hub |
-| /health | Python for the old health check |
-
-For example, the corresponding Nginx locations inside the existing TLS server
-with upstream names `hub_phone` and `python_phone` are below. Define the map in
-the http context. Do not put the agent socket in either upstream.
-
-```nginx
-map $http_upgrade $hub_connection { default upgrade; '' close; }
-# In the TLS server
-access_log off;
-proxy_http_version 1.1;
-proxy_set_header Host $host;
-proxy_set_header Upgrade $http_upgrade;
-proxy_set_header Connection $hub_connection;
-proxy_buffering off;
-proxy_request_buffering off;
-proxy_read_timeout 90s;
-client_max_body_size 15m;
-location ~ ^/p/[^/]+/(now|answer|push|feed|stream|ack|act|read|topics|glances|file/[^/]+)$ { proxy_pass http://hub_phone; }
-location ~ ^/(p/|a/|ios/|setup$|accounts$|jsQR[.]js$|health$) { proxy_pass http://python_phone; }
-location ^~ /look/ { proxy_pass http://hub_phone; }
-location / { proxy_pass http://hub_phone; }
+```sh
+git clone https://github.com/wicolian/pingthrough && cd pingthrough
+cargo build --locked --release --manifest-path server/Cargo.toml
+install -m 755 server/target/release/pingthrough ~/.local/bin/pingthrough-hub
+pingthrough hub on
 ```
 
-Keep both upstreams private. Disable URL, header and body collection in all proxy,
-error and monitoring logs. Do not buffer requests to disk. For a single-target HTTPS
-tunnel put the path router behind the tunnel and keep the previous target for rollback.
-Validate and reload the proxy. Verify /v1/health, `pingthrough-hub status` and the list
-from `devices`. Reopen the installed approval page and enable notifications for the
-hub's own VAPID key. Change only approval and notification callers to the new binary.
-Use a harmless question and explicitly choose No to verify exit 2.
+It must be on your PATH as `pingthrough-hub`. Somewhere else? Name it once: `PINGTHROUGH_HUB_BIN=/path/to/it pingthrough hub on`.
+After you replace the program with a newer one, run `pingthrough hub on` again.
 
-To roll back, stop new questions, drain pending ones, restore the old proxy configuration
-or tunnel target, reload and restore callers to Python. Stop only the hub service.
-Reopen the old installed page and enable notifications again if its browser subscription
-changed. Keep the hub data private for recovery. Scheduled notifications and retries
-pause until restart. Approvals never migrate between servers.
+## How the two fit together
+
+- **One door.** Phones and tools talk only to pingthrough. It passes the hub's paths to the hub's phone socket as they come, also
+  streams, WebSockets and uploads, and writes none of it to disk or to a log. The hub's agent socket is never passed on.
+- **One pairing.** The hub reads the phones from pingthrough's own config file and never writes it. `pingthrough remove iphone`
+  closes that phone's streams within about a second, and its link gets 403 at once.
+- **One set of notifications.** Both use the same push key and the same subscriptions.
+- **One place for a question.** While the hub is on, `ask`, `tell` and the MCP tools go to the hub, else to pingthrough. Never to both.
+- **The hub stopped?** Its service starts it again. Until then its paths answer 503, and codes, accounts and new phones still work.
+
+The hub is a service of your own user, `pingthrough-hub`. Its files are in `~/.config/pingthrough/hub`: `config.json`, `messages.sqlite` and
+`run/` with two sockets, all private to your user. `push` there is a link to pingthrough's own folder. Sign-in codes, accounts and the inbox never go to the hub.
+
+A topic cannot have one of the names that pingthrough answers itself: a, accounts, answer, ask, auth, code, health, inbox, ios, look, p, setup, tell and y.
 
 ## Access and publishing
 
-The hub config accepts url, listen, devices_file and rate. Matching environment variables
-use the PINGTHROUGH_HUB_ prefix and upper case. The default rate is 600 requests per
-minute per authenticated token or pairing. Set proxy connection and body limits too.
-All topics require authentication. Use a different token per client.
+All topics require authentication over the network. Use a different token per client.
+The default rate is 600 requests per minute per token or phone. To change it, set `rate` in the
+hub's config.json. `hub on` writes url and devices_file there itself.
 
 ```sh
-pingthrough-hub user builder user
-pingthrough-hub access builder build rw
-pingthrough-hub token builder
-pingthrough-hub app
-pingthrough-hub recipient iphone
+pingthrough user builder user
+pingthrough access builder build rw
+pingthrough token builder
+pingthrough app
+pingthrough recipient iphone
 ```
 
 Store the last three outputs separately. The first is an ntfy Bearer token, also accepted
 as the password for Basic with its owner name. The others are a local Pushover application
 token and user key. The recipient command accepts multiple paired names. Do not send these
 values to a third-party service. Revoke by the key from the tokens, apps or recipients
-map with `pingthrough-hub revoke KEY`. Tokens and apps use digest keys. A user role
+map with `pingthrough revoke KEY`. Tokens and apps use digest keys. A user role
 obeys r, w, rw or deny per exact topic with optional '*' fallback. An admin has full
 topic access and can read /metrics. Paired phones see all ordinary topics by default.
 Use a phone_topics map from pairing digest to an array of allowed topic names to narrow
@@ -131,15 +88,15 @@ callback_hosts array. The sender pins a public address and disables redirects an
 ## Local agents
 
 ```sh
-pingthrough-hub ask "Continue the build?" --from Builder --wait 60
-pingthrough-hub ask "Choose a region" --choices East West --json
-pingthrough-hub tell "Build complete"
-pingthrough-hub publish build "Job complete"
-pingthrough-hub publish '{"topic":"build","message":"Job complete","actions":[{"action":"copy","value":"job-7","label":"Copy ID"}]}'
-pingthrough-hub subscribe build --since latest --wait 0
-pingthrough-hub wait MESSAGE_ID --wait 30
-pingthrough-hub receipt RECEIPT_ID
-pingthrough-hub mcp
+pingthrough ask "Continue the build?" --from Builder --wait 60
+pingthrough ask "Choose a region" --choices East West --json
+pingthrough tell "Build complete"
+pingthrough publish build "Job complete"
+pingthrough publish '{"topic":"build","message":"Job complete","actions":[{"action":"copy","value":"job-7","label":"Copy ID"}]}'
+pingthrough subscribe build --since latest --wait 0
+pingthrough wait MESSAGE_ID --wait 30
+pingthrough receipt RECEIPT_ID
+pingthrough mcp
 ```
 
 Socket GET paths are /health, /ask, /tell, /subscribe?topic=NAME, /wait?id=ID and
@@ -152,6 +109,32 @@ Only a matching yes returns exit 0 for ask. Errors return 1, no returns 2,
 timeout returns 3 and a choice returns 4. A receipt or action never grants permission.
 The limits are five open questions, twenty recent results, 500 characters per question,
 two to four distinct choices and one hour maximum wait.
+
+## Advanced: your own proxy in front of both
+
+You do not need this. pingthrough uses one thread for each open stream, so for many hundreds of streams at once a proxy can go
+to the hub directly. Turn the hub on as above, then route by path. The hub's upstream is `~/.config/pingthrough/hub/run/in.sock`, and pingthrough's is
+the address or socket you use now. Never give the proxy a `read.sock`.
+
+```nginx
+map $http_upgrade $hub_connection { default upgrade; '' close; }
+# In the TLS server
+access_log off;
+proxy_http_version 1.1;
+proxy_set_header Host $host;
+proxy_set_header Upgrade $http_upgrade;
+proxy_set_header Connection $hub_connection;
+proxy_buffering off;
+proxy_request_buffering off;
+proxy_read_timeout 90s;
+client_max_body_size 15m;
+location ~ ^/p/[^/]+/(now|answer|push|feed|stream|ack|act|read|topics|glances|file/[^/]+)$ { proxy_pass http://hub_phone; }
+location ~ ^/(p/|a/|y/|ios/|look/|setup$|accounts$|jsQR[.]js$|health$) { proxy_pass http://python_phone; }
+location / { proxy_pass http://hub_phone; }
+```
+
+Turn off URL, header and body collection in every proxy and monitoring log, because a phone link is a secret. On this route a removed
+phone's stream ends at the next message or within 15 seconds. Before `pingthrough hub off`, send everything to pingthrough again.
 
 ## Resource limits
 

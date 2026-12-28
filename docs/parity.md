@@ -1,8 +1,8 @@
 # Python and Rust boundary
 
-The Rust hub runs alongside Python. Keep Python for phone setup, sign-in codes,
-authenticator accounts and the original forwarded inbox. Only the notification and
-decision callers move. [Deployment and rollback](hub.md) lists the route split.
+The hub runs behind Python, which stays the only door. Python keeps phone setup, sign-in codes,
+authenticator accounts and the forwarded inbox. While the hub is on, notifications and
+decisions are the hub's. [One command](hub.md) switches it. The status below is about the hub itself.
 
 On the local ARM64 release, all six applicable existing HTTP and socket tests passed
 with the original assertions. The fixture selects the executable, private home and
@@ -18,7 +18,7 @@ contracts are in tests/test_hub.py. See [compatibility](compatibility.md) for cl
 | /p/TOKEN/push, push/key.pem, push/HASH.json | Partial | Allowlist, permissions, key interoperability and removal tested. Rust signature verified separately. No live push or provider 404/410 |
 | ask, --choices, --from, --json, --wait, tell, /ask, /tell, /p/TOKEN/{now,answer} | Pass | First explicit decision, wrong tap, foreign site, duplicate, lost caller, timeout, restart, typography controls, privacy and exits 0/1/2/3/4. Five open and twenty recent limits are source-only |
 | mcp | Partial | Rust publish and subscribe round trip. Decision tools use the same socket handlers. No external MCP host test |
-| setup --url --port --listen, systemd/launchd, Tailscale, original runtime directory | Python | Run the hub as its own supervised process and configure HTTPS upstream routing |
+| setup --url --port --listen, systemd/launchd, Tailscale, original runtime directory | Python | `pingthrough hub on` runs the hub as its own service and forwards its paths. tests/test_one_command.py. systemd run for real, launchd unverified |
 | /setup, /accounts, /jsQR.js, /ios/*, /a/KEY, /p/TOKEN and remaining paired paths | Python | Existing phone setup and incoming routes stay there |
 | keep, hold, code, inbox, /code, /inbox | Python | Original private filter, one-use delivery and memory-only forwarding stay there |
 | accounts add/remove/list, auth, /auth, accounts.json | Python | Account import, storage and authenticator operations stay there |

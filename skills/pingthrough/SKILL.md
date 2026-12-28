@@ -32,6 +32,7 @@ A yes is for that exact action. If the amount, the receiver or anything else cha
 
 Pick one of 2 to 4: `pingthrough ask "Which flight?" --choices "6E 204, 07:10" "AI 540, 09:30"` prints the choice and exits with 4. A choice is not permission to pay.
 Only tell: `pingthrough tell "The return is filed"`. Use it rarely, it makes the phone ring. `--json` works with all three.
+If `pingthrough hub` says on, `pingthrough publish build "Job complete"` puts a message in a topic. A topic never gives permission for anything.
 
 ## Rules
 

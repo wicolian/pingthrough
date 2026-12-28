@@ -33,6 +33,7 @@ jobs:
             Server.test_a_phone_cannot_make_the_server_call_other_addresses \
             Server.test_push_services_can_check_who_sends
           python3 ../tests/test_hub.py
+          python3 ../tests/test_one_command.py
   release-build:
     strategy:
       fail-fast: false

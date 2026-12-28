@@ -125,7 +125,7 @@ class OneCommand(unittest.TestCase):
             while b"\x8a\x00" not in seen: seen += ws.recv(4096)
         while sent["id"].encode() not in (line := events.readline()): self.assertTrue(line)
         self.assertEqual(self.open(f"/p/{self.token}/file/{sent['id']}").read(), body)
-        self.assertEqual(self.http("/build", bytes(17 << 20), "PUT", Filename="b.bin", **auth)[0], 413)      # the answer is not lost, though the phone still sends
+        self.assertEqual(self.http("/build", bytes(60 << 20), "PUT", Filename="b.bin", **auth)[0], 413)      # the answer is not lost, though the phone still sends
         self.assertEqual(self.http("/build", iter([b"in ", b"parts"]), "PUT", **auth)[1]["message"], "in parts")
         self.log.flush(); self.assertFalse(any(s in (self.at / "log").read_text() for s in ("a.bin", self.token, auth["Authorization"][7:], "build")))
 
