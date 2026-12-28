@@ -114,7 +114,7 @@ A code is a key to an account, so know what this does.
 
 - **Your agent gets real power.** Anything that runs as your user on the server can read a code while it waits. Do not run this on a machine you share.
 - **Authenticator keys are stored on the server.** Making the codes there needs the keys there, in a file that only your user can read. Your second lock is then only as safe as that server. Copy only accounts you accept that for, and keep your main email out.
-- **Phones put messages in and answer questions.** Reading and asking use a separate local socket that only your user can open. A leaked phone link lets someone send you a fake code, see your agents' questions, and answer them. It does not let them read a code. Run `pingthrough remove` if a link leaks.
+- **Phones put messages in and answer questions.** Reading and asking use a separate local socket that only your user can open. A leaked phone link lets someone send you a fake code, see your agents' questions, answer them, and add an authenticator account. It does not let them read a code or list your accounts. Run `pingthrough remove` if a link leaks.
 - **A question stops a careful agent, not a malicious one.** An agent that follows its rules cannot take silence, a timeout or an error for a yes. But a bad program that runs as your user can skip the question, or add its own phone link and answer itself.
 - **The money filter is a word list.** It covers many banks and payment apps, and holds back when it is not sure. It cannot know them all. Add your bank with `pingthrough hold`.
 - **On iPhone the filter runs on your server.** Shortcuts sends every text there, and the server drops what it must not keep. The Android app filters on the phone first.

@@ -122,6 +122,14 @@ class Server(unittest.TestCase):
         Path(self.home.name, "config.json").write_text(json.dumps(config))
         self.assertEqual(self.http(f"/a/{key}", {"uris": [EXPORT]})[0], 403)                           # the link has ended
 
+    def test_a_paired_phone_can_add_accounts_but_never_read_them(self):
+        path = f"/p/{self.token}/accounts"
+        self.assertEqual(self.http(path, {"uris": [EXPORT]}), (200, {"accounts": {"Example:alice@google.com": "added"}}))
+        self.assertEqual(self.http(path)[0], 404)
+        for bad in ({"uris": ["https://example.com"]}, {"uris": EXPORT}, {"uris": [EXPORT] * 51}, {}): self.assertEqual(self.http(path, bad)[0], 400)
+        self.assertEqual(self.http("/p/not-a-phone/accounts", {"uris": [EXPORT]})[0], 403)
+        self.assertRegex(self.run_cli("auth", "alice").stdout, r"^\d{6}\b")
+
     def test_an_mcp_client_can_wait_for_a_code(self):
         self.phone("771206 is your GitHub code")
         calls = [{"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}, {"method": "notifications/initialized"},
