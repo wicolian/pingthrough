@@ -29,7 +29,7 @@ import Observation
     var arrived: String?
 
     private var over: Set<String> = []
-    private var read: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "read") ?? [])
+    private var read: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "read") ?? []) { didSet { UserDefaults.standard.set(Array(read), forKey: "read") } }
     private var checked = Date.distantPast
     private var fed = Date.distantPast
     /// Alarms this phone is done with, and until when.
@@ -49,11 +49,13 @@ import Observation
         let server = Server(link: new, paused: { false })
         let there = try await server.check()
         guard there.ok else { throw Server.Problem.refused(200) }
+        let before = try? await server.now()
         Phone.link = new; Phone.paused = false
         History.clear()
         (link, paused, reach, now, last, history, textsArrive, card, over, read, pages) = (new, false, .yes, .init(), nil, [], false, nil, [], [], [.texts])
         (feed, hub, topics, fed, hushed) = (Feed(), false, [], .distantPast, [:])
         offered = nil
+        read = Set((before?.recent ?? []).filter { $0.answer == nil }.map(\.id))      // old news stays in the list and does not cover the first page
         try? await test()
     }
 
@@ -190,7 +192,7 @@ import Observation
         if let alarm { card = Card(alarm); return }
         if let q = waiting.first {
             card = Card(id: q.id, text: q.text, from: q.from, choices: q.choices, wait: q.wait, until: Date(timeIntervalSinceNow: q.secondsLeft), state: .asking)
-        } else if let n = now.recent.first(where: { $0.answer == nil && !read.contains($0.id) }) {
+        } else if arrived == nil, let n = now.recent.first(where: { $0.answer == nil && !read.contains($0.id) }) {
             card = Card(id: n.id, text: n.text, from: n.from, state: .notice)
         }
     }
@@ -259,7 +261,6 @@ import Observation
         if card?.state == .notice {
             read.formUnion(now.recent.filter { $0.answer == nil }.map(\.id)); if let id = card?.id { read.insert(id) }
             read = read.intersection(Set(now.recent.map(\.id)).union([card?.id ?? ""]))
-            UserDefaults.standard.set(Array(read), forKey: "read")
         }
         card = nil; next()
     }
