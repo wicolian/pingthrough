@@ -1,0 +1,156 @@
+use super::*;
+use axum::extract::{
+    FromRequestParts,
+    ws::{Message, WebSocketUpgrade},
+};
+use futures_util::{StreamExt, pin_mut};
+
+pub fn seconds(raw: &str) -> Option<i64> {
+    let (n, unit) = raw.split_at_checked(raw.find(|c: char| !c.is_ascii_digit())?)?;
+    n.parse::<i64>().ok()?.checked_mul(match unit {
+        "s" | "sec" => 1,
+        "m" | "min" => 60,
+        "h" => 3600,
+        "d" => 86400,
+        _ => return None,
+    })
+}
+pub fn yes(raw: &str) -> bool {
+    matches!(raw, "1" | "yes" | "true" | "on")
+}
+pub fn matches(v: &V, q: &Map) -> bool {
+    for k in ["id", "message", "title"] {
+        if q.get(k).is_some_and(|x| v[k] != *x) {
+            return false;
+        }
+    }
+    if let Some(p) = q.get("priority")
+        && !p
+            .split(',')
+            .any(|x| ntfy::priority(x) == v["priority"].as_i64())
+    {
+        return false;
+    }
+    if let Some(t) = q.get("tags")
+        && !t
+            .split(',')
+            .all(|x| v["tags"].as_array().is_some_and(|a| a.contains(&json!(x))))
+    {
+        return false;
+    }
+    true
+}
+pub fn history(h: &Hub, q: &Map, accept: impl Fn(&V) -> bool) -> Result<Vec<V>> {
+    let mut all = store::replay(
+        &h.db.lock().unwrap(),
+        q.get("scheduled").is_some_and(|v| yes(v)),
+    )?;
+    let since = q.get("since").map_or("all", String::as_str);
+    if !matches!(since, "all" | "latest") {
+        if let Some(i) = all.iter().position(|v| v["id"] == since) {
+            all.drain(..=i);
+        } else if let Some(t) = seconds(since)
+            .map(|s| now() - s)
+            .or_else(|| since.parse().ok())
+        {
+            all.retain(|v| v["time"].as_i64() >= Some(t))
+        }
+    }
+    all.retain(|v| accept(v) && matches(v, q));
+    if since == "latest" {
+        all = all.into_iter().rev().take(1).collect()
+    }
+    Ok(all)
+}
+fn format_event(v: V, kind: &str) -> String {
+    match kind {
+        "sse" => format!("event: {}\ndata: {v}\n\n", s(&v, "event")),
+        "raw" => format!("{}\n", s(&v, "message").replace(['\n', '\r'], " ")),
+        "ws" => v.to_string(),
+        _ => format!("{v}\n"),
+    }
+}
+pub async fn subscribe(
+    h: Hub,
+    who: String,
+    topics: String,
+    kind: String,
+    q: Map,
+    req: Request,
+) -> Response {
+    let phone = kind == "stream";
+    let poll = q.get("poll").is_some_and(|v| yes(v));
+    let valid = move |who: &str, topics: &str| {
+        if phone {
+            device(who).is_some()
+        } else {
+            topics.split(',').all(|t| allows(who, t, "r"))
+        }
+    };
+    if !valid(&who, &topics) {
+        return err(403, "denied");
+    }
+    let mut rx = h.events.subscribe();
+    let body = async_stream::stream! {
+        let accept = |v: &V| if phone {
+            phone::visible(&who, v)
+        } else {
+            v["_devices"].is_null() && topics.split(',').any(|t| t == v["topic"])
+        };
+        let output = |v: V| if phone { phone::item(&h, &who, v) } else { store::public(v) };
+        let control = |event: &str| json!({"id": id(12), "event": event, "time": now(), "topic": topics});
+        if !poll { yield format_event(control("open"), &kind) }
+        let mut replayed = std::collections::HashSet::new();
+        if poll || q.contains_key("since") {
+            let Ok(rows) = history(&h, &q, accept) else { return };
+            for v in rows {
+                if !valid(&who, &topics) { return }
+                replayed.insert(s(&v, "id").to_owned());
+                yield format_event(output(v), &kind)
+            }
+        }
+        if poll { return }
+        loop {
+            let result = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await;
+            if !valid(&who, &topics) { break }
+            match result {
+                Err(_) => yield format_event(control("keepalive"), &kind),
+                Ok(Err(_)) => break,
+                Ok(Ok(v)) => if accept(&v) && matches(&v, &q) && !replayed.remove(s(&v,"id")) {
+                    yield format_event(output(v), &kind)
+                }
+            }
+        }
+    };
+    let format = req.uri().path().rsplit('/').next().unwrap_or("");
+    if format == "ws" {
+        let (mut parts, _) = req.into_parts();
+        let Ok(ws) = WebSocketUpgrade::from_request_parts(&mut parts, &()).await else {
+            return err(400, "websocket upgrade required");
+        };
+        return ws.on_upgrade(move |mut socket| async move {
+            pin_mut!(body);
+            loop {
+                tokio::select! {
+                    msg = body.next() => {
+                        let Some(line) = msg else { break };
+                        if socket.send(Message::Text(line.into())).await.is_err() { break }
+                    },
+                    msg = socket.recv() => if matches!(msg, None | Some(Err(_) | Ok(Message::Close(_)))) {
+                        break
+                    }
+                }
+            }
+        });
+    }
+    let mime = match format {
+        "sse" => "text/event-stream",
+        "raw" => "text/plain",
+        _ => "application/x-ndjson",
+    };
+    (
+        [("content-type", mime), ("x-accel-buffering", "no")],
+        Body::from_stream(body.map(Ok::<_, std::convert::Infallible>)),
+    )
+        .into_response()
+}
