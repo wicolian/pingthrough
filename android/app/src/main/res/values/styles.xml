@@ -9,6 +9,17 @@
         <item name="android:textColorSecondary">@color/sub</item>
         <item name="android:colorControlHighlight">@color/press</item>
         <item name="android:alertDialogTheme">@style/Dialog</item>
+        <item name="android:popupMenuStyle">@style/Menu</item>
+        <item name="android:textAppearanceLargePopupMenu">@style/MenuText</item>
+    </style>
+    <style name="Menu" parent="android:Widget.Material.Light.PopupMenu">
+        <item name="android:popupBackground">@drawable/menu</item>
+        <item name="android:popupElevation">12dp</item>
+    </style>
+    <style name="MenuText" parent="android:TextAppearance.Material.Widget.PopupMenu.Large">
+        <item name="android:fontFamily">@font/onest</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:textSize">16.5sp</item>
     </style>
     <style name="Base" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowLightStatusBar">true</item>

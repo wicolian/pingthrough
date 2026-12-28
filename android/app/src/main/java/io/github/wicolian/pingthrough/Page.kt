@@ -265,7 +265,7 @@ fun Activity.show(page: Page) {
         }
         minimumHeight = dp(
             when {
-                short -> if (page.shots) 110 else 150
+                short -> if (page.choices.size > 2) 80 else if (page.shots) 110 else 150
                 page.lowSheet -> if (page.huge != null) 310 else 290
                 page.note != null || page.shots -> 190
                 else -> 150

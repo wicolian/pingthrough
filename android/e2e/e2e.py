@@ -553,7 +553,7 @@ def agents(server):
 
     sh("input keyevent HOME"); q = hub.ask("Pay 500 rupees to Airtel?"); time.sleep(8)
     check("a question shows up as a notification", shade_has("Pay 500 rupees to Airtel?"))
-    open_app(); check("the app asks it", shows("Pay 500 rupees to Airtel?") and find("Claude asks") is not None); shot("62-hub-question")
+    open_app(); check("the app asks it", shows("Pay 500 rupees to Airtel\\?") and find("Claude asks") is not None); shot("62-hub-question")
     check("nothing is answered before the tap", not any(p == "answer" for p, _ in server.taps))
     tap("Yes", 5); time.sleep(3)
     check("Yes goes to the server for this question", ("answer", {"id": q["id"], "answer": "yes"}) in server.taps); shot("63-hub-answered")
@@ -575,6 +575,7 @@ def agents(server):
     check("and its notification is gone", m["id"] not in sh("cmd notification list")); tap("Done", 5)
 
     sh("settings put global auto_time_zone 0"); sh("cmd alarm set-timezone Asia/Kolkata", check=False); time.sleep(2)
+    hub.topics["claude"]["quiet"] = hub.topics["front-door"]["quiet"] = ["16:30", "01:30"]  # ten in the evening to seven, over there
     open_app(); tap("Settings", 5); tap("Choose", 8, scroll=True); time.sleep(2); shot("67-hub-ring")
     check("the list shows who may ring", find("Who may ring this phone.") is not None and find("Nightly backup") is not None)
     tap("Always: Shop", 5, scroll=True); time.sleep(1); shot("68-hub-ring-menu"); tap("Daytime", 5); time.sleep(3)
@@ -640,10 +641,13 @@ def hub_looks(server):
         open_app(); time.sleep(3); shot(f"{name}-home")
         sh(f"am start -W -n {PKG}/.MainActivity"); q = hub.ask("Pay \u20b9500 to Airtel?"); shows("Pay .500 to Airtel.", 20); time.sleep(1); shot(f"{name}-question"); hub.questions.remove(q)
         q = hub.ask("Which flight to Chennai?", choices=("AI 540, 09:30", "6E 2134, 11:05", "Wait for a cheaper one")); shows("Which flight.*", 20); time.sleep(1); shot(f"{name}-choices"); hub.questions.remove(q); time.sleep(7)
-        hub.publish("shop", "Nobody can buy right now.", title="Your shop is down.", priority=5); shows("Your shop is down.", 20); time.sleep(1); shot(f"{name}-alarm")
-        tap("I have it", 5, scroll=True); time.sleep(3)
         open_app(); tap("Claude. Tests pass.*", 5, scroll=True); time.sleep(1); shot(f"{name}-message")
         open_app(); tap("Settings", 5, scroll=True); tap("Choose", 12, scroll=True); time.sleep(2); shot(f"{name}-ring")
+        sh("settings put global heads_up_notifications_enabled 0"); open_app()  # its notification would lie over the picture
+        m = hub.publish("shop", "Nobody can buy right now.", title="Your shop is down.", priority=5, receipt=dict(RECEIPT)); shows("Your shop is down.", 20); time.sleep(1); shot(f"{name}-alarm")
+        hub.take(m, "Priya"); shows("Priya has it.", 20); time.sleep(1); shot(f"{name}-taken"); tap("Done", 5, scroll=True)
+        hub.messages.remove(m); hub.send({**m, "id": m["id"] + "x", "event": "delete", "sequence_id": m["id"]}); time.sleep(1)
+        sh("settings put global heads_up_notifications_enabled 1")
     tour("70-day")
     night(); tour("71-night"); day()
     text_size("2.0"); tour("72-text200"); text_size("1.0")

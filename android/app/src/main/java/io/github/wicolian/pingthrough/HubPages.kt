@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.text.format.DateUtils
+import android.view.Gravity
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.PopupMenu
@@ -204,7 +205,7 @@ class MessageActivity : Activity() {
         show(
             Page(
                 picture = Picture.OUT,
-                who = Who(senderIcon(message.topic), nameOf(this, message), DateUtils.getRelativeTimeSpanString(message.time * 1000).toString()),
+                who = Who(senderIcon(message.topic), nameOf(this, message), ago(message.time * 1000)),
                 title = headline(message),
                 titleSize = if (headline(message).length > 60) 26f else 34f,
                 text = message.text.takeIf { it != headline(message) && it.isNotEmpty() },
@@ -254,6 +255,17 @@ class MessageActivity : Activity() {
             }
             runOnUiThread { after(good) }
         }
+    }
+}
+
+/** How long ago, as short as a list needs it. */
+internal fun Context.ago(time: Long): String {
+    val minutes = (System.currentTimeMillis() - time) / 60_000
+    return when {
+        minutes < 1 -> getString(R.string.now)
+        minutes < 60 -> getString(R.string.minutes, minutes)
+        minutes < 24 * 60 -> getString(R.string.hours, minutes / 60)
+        else -> DateUtils.formatDateTime(this, time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
     }
 }
 
@@ -310,8 +322,11 @@ class TopicsActivity : Activity() {
         return DateUtils.formatDateTime(this, day.timeInMillis, DateUtils.FORMAT_SHOW_TIME)
     }
 
-    private fun choose(view: TextView, topic: Topic) = PopupMenu(this, view).run {
+    private fun choose(view: TextView, topic: Topic) = PopupMenu(this, view, Gravity.END).run {
+        val chosen = when { topic.mute -> R.string.silent; topic.quiet != null -> R.string.daytime; else -> R.string.always }
         for (state in listOf(R.string.always, R.string.daytime, R.string.silent)) menu.add(0, state, 0, state)
+        menu.setGroupCheckable(0, true, true)
+        menu.findItem(chosen).isChecked = true
         setOnMenuItemClickListener { item ->
             val next = when (item.itemId) {
                 R.string.always -> Topic(topic.name, false, null)

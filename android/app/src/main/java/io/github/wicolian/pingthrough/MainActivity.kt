@@ -106,6 +106,7 @@ class MainActivity : Activity() {
         super.onResume()
         store.prefs.registerOnSharedPreferenceChangeListener(onChange)
         Hub.watch(onHub)
+        Hub.isOpen = true
         ForwardService.sync(this)
         Hub.wake()
         NotificationReader.reconnectIfAllowedMore(this)
@@ -116,6 +117,7 @@ class MainActivity : Activity() {
     override fun onPause() {
         store.prefs.unregisterOnSharedPreferenceChangeListener(onChange)
         Hub.unwatch(onHub)
+        Hub.isOpen = false
         tick.stop()
         super.onPause()
     }
@@ -548,16 +550,6 @@ class MainActivity : Activity() {
         // The full list is for looking something up, so it has the exact time.
         val row = row(list, icon, title, result, time = if (wholeHistory) clock else ago(entry.time), say = "$title. $result. $clock")
         row.findViewById<TextView>(R.id.rowText).setTextColor(getColor(entry.result.color))
-    }
-
-    private fun ago(time: Long): String {
-        val minutes = (System.currentTimeMillis() - time) / 60_000
-        return when {
-            minutes < 1 -> getString(R.string.now)
-            minutes < 60 -> getString(R.string.minutes, minutes)
-            minutes < 24 * 60 -> getString(R.string.hours, minutes / 60)
-            else -> DateUtils.formatDateTime(this, time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
-        }
     }
 
     private fun askServerWhatItKeeps() {

@@ -43,6 +43,9 @@ object Hub {
     private val pool = Executors.newSingleThreadExecutor()
     private var running: Thread? = null
 
+    /** The home screen, which shows a question at once, is in front. */
+    @Volatile var isOpen = false
+
     fun watch(screen: () -> Unit) { screens += screen }
     fun unwatch(screen: () -> Unit) { screens -= screen }
     private fun changed() { main.post { screens.forEach { it() } } }
@@ -257,7 +260,7 @@ object Hub {
         questions = open.map { new -> questions.find { it.id == new.id } ?: new }
         val store = Store(context)
         val first = !store.knowsTold
-        for (question in open) if (!store.see(question.id)) Alerts.question(context, question)
+        for (question in open) if (!store.see(question.id)) Alerts.question(context, question, open = isOpen)
         for (question in gone) Alerts.cancel(context, question.id)
         for (notice in told) if (notice.answer.isEmpty() && !store.see(notice.id) && !first) Alerts.notice(context, notice)
         store.knowsTold = true

@@ -53,9 +53,10 @@ object Alerts {
         manager(context).notify(TAG + message.id, 0, notification.build())
     }
 
-    fun question(context: Context, question: Question) = manager(context).notify(
+    /** With the app [open] the question is on the screen already: a sound, but nothing that lies over it. */
+    fun question(context: Context, question: Question, open: Boolean) = manager(context).notify(
         TAG + question.id, 0,
-        base(context, QUESTIONS, question.id, Intent(context, MainActivity::class.java))
+        base(context, if (open) MESSAGES else QUESTIONS, question.id, Intent(context, MainActivity::class.java))
             .setContentTitle(context.getString(R.string.asks, question.from))
             .setContentText(question.text)
             .setStyle(Notification.BigTextStyle().bigText(question.text))
