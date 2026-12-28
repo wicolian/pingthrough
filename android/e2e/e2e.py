@@ -471,7 +471,9 @@ def nothing_is_saved(server):
     files = sh(f"run-as {PKG} sh -c 'find . -type f | xargs cat' 2>/dev/null | strings", check=False)
     log = sh(f"logcat -d --uid $(pm list packages -U {PKG} | sed 's/.*uid://')", check=False)
     check("the app's files were read", server.token in files)
-    check("no code is in the app's files", not any(c in files for c in used))
+    # The codes are random, and the files hold the times of the messages in milliseconds. This shows which of the two was found.
+    found = [files[max(0, files.index(c) - 20):files.index(c) + 26] for c in used if c in files]
+    check("no code is in the app's files", not any(c in files for c in used), found or "")
     secrets = [x for uri in server.uris for _, s in accounts_in(uri) for x in (base64.b32encode(s).decode(), base64.b64encode(s).decode()[:24])]
     secrets += [LINK_SECRET] + [uri[40:80] for uri in server.uris]
     check("no authenticator secret is in the app's files or log", server.uris != [] and not any(x in files or x in log for x in secrets))
