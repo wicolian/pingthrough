@@ -48,6 +48,17 @@ receipt, including natural expiry. A message ID cursor is exclusive and may skip
 to the same ID. The Pushover application API still returns a receipt ID string when
 sending and numeric flags on receipt lookup.
 
+## Question updates
+
+When a yes/no question or choice opens or closes, a paired phone stream receives
+one line, `{"event":"questions"}`. A tap, a timeout or a disconnected caller can
+close a question. Fetch GET now immediately to see the current state. Never save
+the line as a message or use it as a cursor. It carries no text or identifier.
+
+These hints are best effort. They use a separate bounded channel, never enter the
+feed or a topic subscription, and cannot block the decision. Refresh GET now on
+connection and reconnection too. Ignore unknown event types.
+
 ## Existing decisions
 
 GET now keeps the original questions and recent arrays. Only questions can be answered.

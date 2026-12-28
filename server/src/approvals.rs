@@ -40,10 +40,20 @@ struct Pending {
     end: Instant,
     reply: oneshot::Sender<V>,
 }
-#[derive(Default)]
 pub struct Questions {
     open: Vec<Pending>,
     recent: VecDeque<(Instant, V)>,
+    // Phone-only invalidations never occupy message capacity or carry data.
+    changes: broadcast::Sender<()>,
+}
+impl Default for Questions {
+    fn default() -> Self {
+        Self {
+            open: Vec::new(),
+            recent: VecDeque::new(),
+            changes: broadcast::channel(16).0,
+        }
+    }
 }
 fn plain(text: &str) -> String {
     static HIDDEN: LazyLock<regex::Regex> = LazyLock::new(|| {
@@ -84,6 +94,10 @@ fn choices(raw: &str) -> Result<Vec<String>> {
         .collect()
 }
 impl Questions {
+    pub fn subscribe(&self) -> broadcast::Receiver<()> {
+        self.changes.subscribe()
+    }
+
     fn record(&mut self, mut item: V, result: V, who: &str) {
         item = json!({"text":item["text"],"from":item["from"],"id":item["id"],"answer":result["answer"],"choice":result["choice"],"by":who});
         self.recent.push_front((Instant::now(), item));
@@ -101,6 +115,7 @@ impl Questions {
         } else {
             self.record(p.item, json!({"answer":"no answer"}), "")
         }
+        let _ = self.changes.send(());
         accepted
     }
     pub fn answer(&mut self, d: &V, who: &str) -> bool {
@@ -199,6 +214,7 @@ pub async fn ask(h: Hub, q: Map, tell: bool, peer: AgentPeer) -> Response {
             end: started + duration,
             reply,
         });
+        let _ = qs.changes.send(());
     }
     let _withdraw = Withdraw(h.clone(), id);
     push::wake(h, None, wait as i64 + 1);

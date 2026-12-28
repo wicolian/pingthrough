@@ -138,6 +138,7 @@ pub async fn subscribe(
         None
     };
     let mut rx = h.events.subscribe();
+    let mut changes = phone.then(|| h.questions.lock().unwrap().subscribe());
     let body = async_stream::stream! {
         let _stream_slot=stream_slot;
         let accept = |v: &V| if phone {
@@ -161,8 +162,21 @@ pub async fn subscribe(
         }
         if poll { return }
         loop {
-            let result = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await;
+            let next = tokio::time::timeout(Duration::from_secs(15), rx.recv());
+            let result = if let Some(changes) = changes.as_mut() {
+                tokio::select! {
+                    _ = changes.recv() => None,
+                    event = next => Some(event),
+                }
+            } else {
+                Some(next.await)
+            };
             if !valid(&who, &topics) { break }
+            let Some(result) = result else {
+                // A lagged phone needs the same refresh as a current one.
+                yield json!({"event":"questions"}).to_string() + "\n";
+                continue;
+            };
             match result {
                 Err(_) => yield format_event(control("keepalive"), &kind),
                 Ok(Err(_)) => break,

@@ -196,6 +196,28 @@ class Hub(unittest.TestCase):
         self.cli("revoke", hashlib.sha256(token.encode()).hexdigest())
         self.request("/build/json?poll=1", token=token, status=401)
 
+    def test_question_changes_reach_only_the_phone_stream_within_one_second(self):
+        import time
+
+        topic = urllib.request.Request(self.address + "/build/json",
+                                       headers={"Authorization": "Bearer " + self.writer()})
+        with urllib.request.urlopen(topic, timeout=2) as subscriber, \
+             urllib.request.urlopen(f"{self.address}/p/{self.token}/stream", timeout=1) as phone:
+            for stream in (subscriber, phone):
+                self.assertEqual(json.loads(stream.readline())["event"], "open")
+            started = time.monotonic()
+            agent, question = self.asking("Ship the build?")
+            self.assertEqual(json.loads(phone.readline()), {"event": "questions"})
+            self.assertLess(time.monotonic() - started, 1)
+            self.assertEqual(self.tap(id=question["id"], answer="no"), 200)
+            self.assertEqual(json.loads(phone.readline()), {"event": "questions"})
+            self.assertEqual(self.outcome(agent), (2, "no"))
+
+            # A real publication must be the next event on both streams.
+            marker = json.loads(self.cli("publish", "build", "Finished"))
+            for stream in (subscriber, phone):
+                self.assertEqual(json.loads(stream.readline())["id"], marker["id"])
+
     def test_published_action_never_becomes_an_approval(self):
         agent, q = self.asking("Ship now?", "--json")
         m = json.loads(self.cli("publish", json.dumps({
