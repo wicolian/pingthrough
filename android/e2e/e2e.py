@@ -532,7 +532,7 @@ def film(server):
             sh(f"cmd uimode night {'yes' if old == 'night' else 'no'}"); time.sleep(2); steps[0]()
             camera = subprocess.Popen([ADB, "shell", "screenrecord --size 720x1600 --bit-rate 12000000 --time-limit 12 /sdcard/film.mp4"])
             time.sleep(1.5); steps[1](); camera.wait(timeout=40)
-            adb("pull", "/sdcard/film.mp4", f"{SHOTS}/film-{name}-{old}.mp4")
+            adb("pull", "/sdcard/film.mp4", f"{SHOTS}/film-{name}-{old}.mp4"); shot(f"film-{name}-{old}-end")
     record("test", (open_app, lambda: tap("Send a test")))
     sh("settings put global heads_up_notifications_enabled 0")  # the text message itself would lie over the capsule
     record("code", (open_app, lambda: sms(f"{code()} is your GitHub code")))

@@ -79,6 +79,7 @@ class Stage(context: Context, attributes: AttributeSet?) : LinearLayout(context,
         if (first || !ValueAnimator.areAnimatorsEnabled()) {
             before = null
             setSky(skyNext)
+            invalidate()
             return
         }
         blend = 0f
@@ -88,6 +89,7 @@ class Stage(context: Context, attributes: AttributeSet?) : LinearLayout(context,
             addUpdateListener {
                 blend = it.animatedValue as Float
                 setSky(mix(skyBefore, skyNext, blend))
+                invalidate() // the same sky again would not draw anything
             }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) { before = null }
