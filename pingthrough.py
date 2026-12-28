@@ -436,9 +436,11 @@ class Handler(BaseHTTPRequestHandler):
         allowed = (lambda: self.device(load())) if path.startswith("/p/") else lambda: True
         self.close_connection = True; sent = 0
         if not allowed(): self.answer(403, {"error": "unknown device"}); return True
-        upgrade = "upgrade" in self.headers.get("Connection", "").lower()                 # that header is about one connection, and the hub gets its own
+        # One request for each connection to the hub, so that every request comes past this door. Only a websocket stays open, and only if the hub agrees to it.
+        upgrade = self.command == "GET" and path.endswith("/ws") and "upgrade" in self.headers.get("Connection", "").lower()
         lines = [f"{self.command} {self.path} {'HTTP/1.1' if self.request_version == 'HTTP/1.1' else 'HTTP/1.0'}",
-                 *(f"{k}: {v}" for k, v in self.headers.items() if upgrade or k.lower() != "connection"), *([] if upgrade else ["Connection: close"]), "", ""]
+                 *(f"{k}: {v}" for k, v in self.headers.items() if k.lower() != "connection" and (upgrade or k.lower() != "upgrade")),
+                 "Connection: Upgrade, close" if upgrade else "Connection: close", "", ""]
         self.connection.settimeout(0); early = self.rfile.peek()                          # the start of the body may have come with the headers
         try:
             with connect(HUB / "run/in.sock") as hub: sent = splice(self.connection, hub, "\r\n".join(lines).encode("latin-1") + early, allowed)      # never read.sock

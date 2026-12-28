@@ -136,6 +136,14 @@ class OneCommand(unittest.TestCase):
         self.assertNotIn("questions", str(self.http("/ask", {"text": "Go?"}, **auth))); self.assertEqual(self.http(f"/p/{self.token}/now")[1]["recent"], [])
         self.assertEqual(self.http("/unknown"), (404, {"error": "not found"})); self.assertEqual(self.http("/health"), (200, {"ok": True, "app": "pingthrough"}))
 
+    def test_each_request_comes_past_the_door_also_after_one_that_asks_for_an_upgrade(self):
+        self.with_hub(); ask = "GET {} HTTP/1.1\r\nHost: phone.test\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n"
+        for path in (f"/p/{self.token}/now", "/v1/health", "/build/ws"):                # the last one is not a whole websocket request, so the hub refuses it
+            with self.subTest(path.replace(self.token, "TOKEN")), socket.create_connection(("127.0.0.1", self.port), 5) as s:
+                s.sendall((ask.format(path) + ask.format("/v1/health")).encode()); seen = b""
+                while more := s.recv(4096): seen += more                                # a connection that stays open ends this test with a timeout
+                self.assertEqual(seen.count(b"HTTP/1.1 "), 1)
+
     def test_a_dead_hub_is_said_and_the_rest_still_works(self):
         self.with_hub(); self.assertIn("Hub: on", self.cli("status")); self.hub.kill(); self.hub.wait()
         status, said = self.http(f"/p/{self.token}/now"); self.assertEqual(status, 503); self.assertIn("hub", said["error"]); self.assertEqual(self.http(f"/p/{'x' * 43}/now")[0], 403)
