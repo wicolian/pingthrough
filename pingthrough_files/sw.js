@@ -7,7 +7,7 @@ addEventListener("install", () => skipWaiting())
 addEventListener("activate", e => e.waitUntil(clients.claim()))
 
 let turn = Promise.resolve()                    // two pushes at once must not show the same question twice
-addEventListener("push", e => e.waitUntil(turn = turn.then(show)))
+addEventListener("push", e => e.waitUntil(turn = turn.catch(() => {}).then(show)))    // one that failed must not stop the next
 
 async function show() {
   let title = "An agent needs you", body = "Open to see it.", tag = "pingthrough"
