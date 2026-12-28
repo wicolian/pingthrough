@@ -15,6 +15,13 @@ class LinkTest {
         assertEquals("https://box.example.com:8443/p/$token", pair?.url)
     }
 
+    /** The server prints this one as a QR code. */
+    @Test fun readsTheLinkOfTheSetupPage() {
+        assertEquals("https://box.example.com/p/$token", Link.parse("https://box.example.com/setup#$token")?.url)
+        assertNull(Link.parse("https://github.com@evil.example/setup#$token"))
+        assertNull(Link.parse("https://box.example.com/setup#short"))
+    }
+
     @Test fun refusesEverythingElse() {
         val bad = listOf(
             "", "hello", "https://box.example.com/", "https://box.example.com/p/short",

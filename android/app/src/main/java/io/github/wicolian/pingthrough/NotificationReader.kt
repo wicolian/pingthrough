@@ -53,11 +53,11 @@ class NotificationReader : NotificationListenerService() {
     /** Android 15 and later replaced the text. Say so in the history, so a missing code is not a mystery. */
     private fun onHidden(packageName: String, app: String) {
         if (!ForwardService.isOn(this)) return
-        if (packageName != Telephony.Sms.getDefaultSmsPackage(this)) return Store(this).remember(app, Result.HIDDEN)
+        if (packageName != Telephony.Sms.getDefaultSmsPackage(this)) return Store(this).remember(app, packageName, Result.HIDDEN)
         // The same text message normally comes through SmsReceiver, a few seconds sooner or later.
         val posted = SystemClock.elapsedRealtime()
         Handler(Looper.getMainLooper()).postDelayed({
-            if (SmsReceiver.lastSms < posted - 15_000 && ForwardService.isOn(this)) Store(this).remember(app, Result.HIDDEN)
+            if (SmsReceiver.lastSms < posted - 15_000 && ForwardService.isOn(this)) Store(this).remember(app, packageName, Result.HIDDEN)
         }, 10_000)
     }
 

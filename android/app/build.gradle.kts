@@ -48,5 +48,7 @@ android {
 }
 
 dependencies {
+    // Reads QR codes, offline. Apache License 2.0, no dependencies of its own.
+    implementation("com.google.zxing:core:3.5.4")
     testImplementation("junit:junit:4.13.2")
 }

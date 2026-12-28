@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One typeface, Onest. Android 8 cannot set the weight of a variable font here, so it only knows bold. -->
+<resources>
+    <style name="Type">
+        <item name="android:fontFamily">@font/onest</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+    <style name="Type600">
+        <item name="android:fontFamily">@font/onest</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="Type650">
+        <item name="android:fontFamily">@font/onest</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="Type750">
+        <item name="android:fontFamily">@font/onest</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+</resources>

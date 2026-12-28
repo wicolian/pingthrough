@@ -4,13 +4,13 @@ import android.content.Context
 import android.content.SharedPreferences
 
 /** One line of the on-screen history. There is no field for the message on purpose. */
-class Entry(val time: Long, val app: String, val result: Result)
+class Entry(val time: Long, val app: String, val appId: String, val result: Result)
 
 enum class Result(val label: Int, val color: Int) {
-    KEPT(R.string.result_kept, R.color.ink),
-    DUPLICATE(R.string.result_duplicate, R.color.quiet),
-    NOT_KEPT(R.string.result_not_kept, R.color.quiet),
-    HELD_BACK(R.string.result_held_back, R.color.held),
+    KEPT(R.string.result_kept, R.color.sub),
+    DUPLICATE(R.string.result_duplicate, R.color.sub),
+    NOT_KEPT(R.string.result_not_kept, R.color.sub),
+    HELD_BACK(R.string.result_held_back, R.color.sub),
     HIDDEN(R.string.result_hidden, R.color.held),
     FAILED(R.string.result_failed, R.color.failed),
 }
@@ -55,12 +55,13 @@ class Store(context: Context) {
         get() = prefs.getString("history", "")!!.lines().mapNotNull { line ->
             val part = line.split('\t')
             val result = Result.entries.find { it.name == part.getOrNull(1) }
-            if (part.size == 3 && result != null) Entry(part[0].toLong(), part[2], result) else null
+            // Lines from the first version of the app have no id of the app.
+            if (part.size in 3..4 && result != null) Entry(part[0].toLong(), part[2], part.getOrElse(3) { "" }, result) else null
         }
 
     @Synchronized
-    fun remember(app: String, result: Result) {
-        val line = "${System.currentTimeMillis()}\t$result\t${app.replace(Regex("\\s"), " ").take(40)}"
+    fun remember(app: String, appId: String, result: Result) {
+        val line = "${System.currentTimeMillis()}\t$result\t${app.replace(Regex("\\s"), " ").take(40)}\t$appId"
         val old = prefs.getString("history", "")!!.lines().filter { it.isNotEmpty() }
         prefs.edit().putString("history", (listOf(line) + old).take(30).joinToString("\n")).apply()
     }

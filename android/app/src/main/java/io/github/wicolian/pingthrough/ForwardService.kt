@@ -101,7 +101,7 @@ class ForwardService : Service() {
 
         private fun base(context: Context) = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setColor(context.getColor(R.color.signal))
+            .setColor(context.getColor(R.color.notification))
             .setShowWhen(false)
             .setContentIntent(
                 PendingIntent.getActivity(

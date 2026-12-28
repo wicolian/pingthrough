@@ -1,0 +1,309 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Every screen of the app: the picture, one sentence, one main button. Page.kt fills it in and hides the rest. -->
+<ScrollView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/screen"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:background="@color/sky"
+    android:clipToPadding="false"
+    android:scrollbars="none">
+
+    <io.github.wicolian.pingthrough.Stage
+        android:id="@+id/stage"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <FrameLayout
+            android:id="@+id/top"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:paddingHorizontal="14dp">
+            <ImageButton
+                android:id="@+id/back"
+                style="@style/Icon"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:contentDescription="@string/back"
+                android:src="@drawable/ic_back"
+                android:visibility="gone" />
+            <LinearLayout
+                android:id="@+id/progress"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="14dp"
+                android:visibility="gone">
+                <io.github.wicolian.pingthrough.StepsView
+                    android:id="@+id/steps"
+                    android:layout_width="wrap_content"
+                    android:layout_height="24dp" />
+                <TextView
+                    android:id="@+id/connected"
+                    style="@style/RowText"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="16dp"
+                    android:layout_weight="1"
+                    android:ellipsize="middle"
+                    android:gravity="end"
+                    android:singleLine="true"
+                    android:textColor="@color/dim" />
+            </LinearLayout>
+            <ImageButton
+                android:id="@+id/gear"
+                style="@style/Icon"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="end"
+                android:contentDescription="@string/settings"
+                android:src="@drawable/ic_sliders"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <Space
+            android:id="@+id/room"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:minHeight="150dp" />
+
+        <LinearLayout
+            android:id="@+id/body"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="@dimen/side">
+
+            <LinearLayout
+                android:id="@+id/note"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="26dp"
+                android:background="@drawable/card"
+                android:elevation="10dp"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="14dp"
+                android:visibility="gone">
+                <ImageView
+                    android:id="@+id/noteIcon"
+                    android:layout_width="42dp"
+                    android:layout_height="42dp"
+                    android:importantForAccessibility="no" />
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="13dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+                    <TextView
+                        android:id="@+id/noteTitle"
+                        style="@style/RowTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                    <TextView
+                        android:id="@+id/noteText"
+                        style="@style/RowText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp" />
+                </LinearLayout>
+                <TextView
+                    android:id="@+id/noteTime"
+                    style="@style/RowText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/shots"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="24dp"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:importantForAccessibility="noHideDescendants"
+                android:visibility="gone">
+                <ImageView
+                    style="@style/Shot"
+                    android:padding="6dp"
+                    android:src="@drawable/logo_google_authenticator" />
+                <ImageView
+                    style="@style/Shot"
+                    android:layout_marginStart="10dp"
+                    android:src="@drawable/sample_qr_1" />
+                <ImageView
+                    style="@style/Shot"
+                    android:layout_marginStart="10dp"
+                    android:src="@drawable/sample_qr_2" />
+                <ImageView
+                    style="@style/Shot"
+                    android:layout_marginStart="10dp"
+                    android:src="@drawable/sample_qr_3" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/huge"
+                style="@style/Huge"
+                android:layout_width="match_parent"
+                android:layout_height="94dp"
+                android:layout_marginBottom="18dp"
+                android:autoSizeMaxTextSize="94dp"
+                android:gravity="center_vertical"
+                android:letterSpacing="-0.055"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/title"
+                style="@style/Headline"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:accessibilityLiveRegion="polite" />
+
+            <TextView
+                android:id="@+id/text"
+                style="@style/Text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/hint"
+                style="@style/RowText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:lineSpacingMultiplier="1.05"
+                android:textColor="@color/dim"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/command"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:background="@drawable/command"
+                android:gravity="center_vertical"
+                android:minHeight="56dp"
+                android:paddingStart="18dp"
+                android:paddingEnd="4dp"
+                android:visibility="gone">
+                <TextView
+                    android:id="@+id/commandText"
+                    style="@style/Command"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:paddingVertical="10dp"
+                    android:textIsSelectable="true" />
+                <ImageButton
+                    android:id="@+id/commandCopy"
+                    style="@style/Icon"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:contentDescription="@string/copy"
+                    android:padding="14dp"
+                    android:src="@drawable/ic_copy" />
+            </LinearLayout>
+
+            <EditText
+                android:id="@+id/paste"
+                style="@style/Command"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:background="@drawable/field"
+                android:contentDescription="@string/paste_label"
+                android:hint="@string/paste_hint"
+                android:importantForAutofill="no"
+                android:inputType="textUri|textNoSuggestions"
+                android:minHeight="56dp"
+                android:paddingHorizontal="18dp"
+                android:textColorHint="@color/dim"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/problem"
+                style="@style/Type"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:accessibilityLiveRegion="assertive"
+                android:background="@drawable/card"
+                android:lineSpacingMultiplier="1.05"
+                android:paddingHorizontal="18dp"
+                android:paddingVertical="14dp"
+                android:textSize="15.5sp"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/main"
+                style="@style/Button.Main"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp" />
+
+            <LinearLayout
+                android:id="@+id/two"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:baselineAligned="false"
+                android:visibility="gone">
+                <Button
+                    android:id="@+id/left"
+                    style="@style/Button.Main"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1" />
+                <Space
+                    android:layout_width="10dp"
+                    android:layout_height="10dp" />
+                <Button
+                    android:id="@+id/right"
+                    style="@style/Button.Glass"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/quiet"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:baselineAligned="false"
+                android:visibility="gone">
+                <Button
+                    android:id="@+id/other"
+                    style="@style/Button.Quiet"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1" />
+                <Button
+                    android:id="@+id/extra"
+                    style="@style/Button.Quiet"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/sheet"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:background="@drawable/sheet"
+            android:orientation="vertical"
+            android:paddingHorizontal="22dp"
+            android:paddingTop="8dp"
+            android:visibility="gone" />
+    </io.github.wicolian.pingthrough.Stage>
+</ScrollView>

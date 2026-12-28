@@ -1,5 +1,6 @@
 package io.github.wicolian.pingthrough
 
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -25,8 +26,13 @@ object Server {
             .put("text", message.text.take(8000)),
     )
 
-    private fun call(link: Link, body: JSONObject?): Answer {
-        val connection = URL(link.url).openConnection() as HttpURLConnection
+    /** Authenticator accounts, as the links from their QR codes. The answer names each account and what happened to it. */
+    @Throws(IOException::class)
+    fun addAccounts(link: Link, uris: List<String>): Answer =
+        call(link, JSONObject().put("uris", JSONArray(uris)), "/accounts", 64 * 1024)
+
+    private fun call(link: Link, body: JSONObject?, path: String = "", limit: Int = 4096): Answer {
+        val connection = URL(link.url + path).openConnection() as HttpURLConnection
         try {
             connection.instanceFollowRedirects = false // a redirect would leave the paired host
             connection.connectTimeout = 10_000
@@ -41,7 +47,7 @@ object Server {
             val status = connection.responseCode
             val stream = if (status < 400) connection.inputStream else connection.errorStream
             val text = stream?.use { input ->
-                val buffer = ByteArray(4096)
+                val buffer = ByteArray(limit)
                 var size = 0
                 while (size < buffer.size) {
                     val read = input.read(buffer, size, buffer.size - size)

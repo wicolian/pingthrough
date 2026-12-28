@@ -3,8 +3,7 @@ package io.github.wicolian.pingthrough
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Button
-import android.widget.TextView
+import android.view.View
 import java.io.IOException
 import kotlin.concurrent.thread
 
@@ -13,43 +12,54 @@ import kotlin.concurrent.thread
  * until the person taps the button.
  */
 class PairActivity : Activity() {
+    private var connecting = false
+    private var problem: String? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setScreen(R.layout.pair)
-        val title = findViewById<TextView>(R.id.title)
-        val host = findViewById<TextView>(R.id.host)
-        val body = findViewById<TextView>(R.id.body)
-        val connect = findViewById<Button>(R.id.connect)
-        val cancel = findViewById<Button>(R.id.cancel)
-        cancel.setOnClickListener { finish() }
-
-        val link = Link.parse(intent.dataString.orEmpty(), BuildConfig.DEBUG)
-        if (link == null) {
-            title.setText(R.string.pair_bad_title)
-            body.setText(R.string.pair_bad_text)
-            host.show(false)
-            connect.show(false)
-            cancel.setText(R.string.close)
-            return
-        }
-        val old = Store(this).link
-        host.text = link.host
-        if (old != null) {
-            title.setText(R.string.pair_replace_title)
-            body.text = getString(R.string.pair_replace_text, old.host)
-            connect.setText(R.string.replace)
-        }
+        setPage()
         // Another app cannot cover this button and steal the tap.
-        connect.filterTouchesWhenObscured = true
-        connect.setOnClickListener { connect(link, connect) }
+        findViewById<View>(R.id.main).filterTouchesWhenObscured = true
+        draw()
     }
 
-    private fun connect(link: Link, button: Button) {
-        val problem = findViewById<TextView>(R.id.problem)
-        val label = button.text
-        button.isEnabled = false
-        button.setText(R.string.connecting)
-        problem.show(false)
+    private fun draw() {
+        val link = Link.parse(intent.dataString.orEmpty(), BuildConfig.DEBUG)
+        if (link == null) return show(
+            Page(
+                picture = Picture.EMPTY,
+                title = getString(R.string.pair_bad_title),
+                text = getString(R.string.pair_bad_text),
+                main = Act(getString(R.string.close)) { finish() },
+            ),
+        )
+        val old = Store(this).link
+        val label = when {
+            connecting -> R.string.connecting
+            old != null -> R.string.replace
+            else -> R.string.connect
+        }
+        // The full host, because this is where a wrong server must be noticed.
+        show(
+            Page(
+                picture = Picture.START,
+                title = getString(if (old == null) R.string.pair_question else R.string.pair_replace_title),
+                titleSize = 34f,
+                text = if (old == null) getString(R.string.pair_text) else getString(R.string.pair_replace_text, old.host),
+                hint = getString(R.string.pair_hint).takeIf { old == null },
+                command = link.host,
+                problem = problem,
+                main = Act(getString(label), !connecting) { connect(link) },
+                other = Act(getString(R.string.cancel)) { finish() },
+            ),
+        )
+        findViewById<View>(R.id.commandCopy).show(false)
+    }
+
+    private fun connect(link: Link) {
+        connecting = true
+        problem = null
+        draw()
         thread {
             var keepsAll = false
             val error = try {
@@ -65,12 +75,10 @@ class PairActivity : Activity() {
             }
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread // the person tapped Cancel meanwhile
+                connecting = false
                 if (error != null) {
-                    problem.text = error
-                    problem.show(true)
-                    button.isEnabled = true
-                    button.text = label
-                    return@runOnUiThread
+                    problem = error
+                    return@runOnUiThread draw()
                 }
                 Store(this).pair(link, keepsAll)
                 ForwardService.sync(this)

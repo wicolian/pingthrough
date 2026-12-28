@@ -16,11 +16,11 @@ import android.os.Process
 import android.provider.Settings
 
 /** What the person has to allow, in the order in which it matters. Each is one step of the setup. */
-enum class Need(val title: Int, val why: Int, val button: Int) {
-    SHOW(R.string.need_show, R.string.need_show_why, R.string.allow),
-    SMS(R.string.need_sms, R.string.need_sms_why, R.string.allow),
-    READ(R.string.need_read, R.string.need_read_why, R.string.open_settings),
-    BATTERY(R.string.need_battery, R.string.need_battery_why, R.string.allow),
+enum class Need(val label: Int, val title: Int, val why: Int, val button: Int, val icon: Int, val picture: Picture) {
+    SHOW(R.string.need_show, R.string.need_show_title, R.string.need_show_why, R.string.need_show_button, R.drawable.ic_bell, Picture.START),
+    SMS(R.string.need_sms, R.string.need_sms_title, R.string.need_sms_why, R.string.need_sms_button, R.drawable.ic_code, Picture.TOP),
+    READ(R.string.need_read, R.string.need_read_title, R.string.need_read_why, R.string.need_read_button, R.drawable.ic_grid, Picture.LEFT),
+    BATTERY(R.string.need_battery, R.string.need_battery_title, R.string.need_battery_why, R.string.need_battery_button, R.drawable.ic_moon, Picture.LOW),
 }
 
 object Needs {

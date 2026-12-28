@@ -1,14 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Paper and ink of a printed log; "signal" is the lamp that says the line is open. -->
+<!-- Sky, glass and a yellow capsule. See design/README.md. -->
 <resources>
-    <color name="paper">#F4F6F5</color>
+    <color name="sky">#8AC6E2</color>
+    <color name="sky_paused">#BDC7CE</color>
+    <color name="ink">#0B1A2B</color>
+    <color name="dim">#29435E</color>
     <color name="sheet">#FFFFFF</color>
-    <color name="ink">#14201B</color>
-    <color name="quiet">#55635C</color>
-    <color name="rule">#D5DCD8</color>
-    <color name="signal">#0A6847</color>
-    <color name="on_signal">#FFFFFF</color>
-    <color name="held">#855300</color>
-    <color name="failed">#A8322A</color>
-    <color name="launcher">#0A6847</color>
+    <color name="sub">#5B6876</color>
+    <color name="soft">#EEF2F6</color>
+    <color name="button">#0B1A2B</color>
+    <color name="on_button">#FFFFFF</color>
+    <color name="button_off">#4D0B1A2B</color>
+    <color name="glass">#8CFFFFFF</color>
+    <color name="press">#260B1A2B</color>
+    <color name="failed">#B3261E</color>
+    <color name="held">#7A4B00</color>
+    <color name="yellow">#FFC21A</color>
+    <color name="on_yellow">#141414</color>
+    <color name="notification">#0F5F86</color>
+    <color name="launcher">#8AC6E2</color>
 </resources>
