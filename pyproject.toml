@@ -10,6 +10,7 @@ license = "MIT"
 requires-python = ">=3.10"
 dependencies = []
 dynamic = ["version"]
+optional-dependencies = {pictures = ["zxing-cpp>=3", "pillow"]}
 urls = {Source = "https://github.com/wicolian/pingthrough"}
 
 [project.scripts]

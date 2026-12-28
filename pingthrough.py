@@ -6,6 +6,8 @@
   pingthrough devices | remove NAME             list phones, or cut one off
   pingthrough code SITE [seconds]               wait for the sign-in code that names SITE, print it, forget it
   pingthrough accounts add                      copy accounts from an authenticator app, once, with your phone
+  pingthrough accounts add SCREENSHOT...        the same from pictures of its QR codes: files, folders, or drag them in
+  pingthrough accounts add -                    the same from otpauth text on stdin (never as an argument: others can see those)
   pingthrough accounts | accounts remove NAME   list them, or forget one
   pingthrough auth NAME                         the authenticator code for that account, now
   pingthrough inbox [WORDS] [--since 600] [--wait 0]   recent notifications as JSON (needs `keep all`)
@@ -21,8 +23,8 @@ Messages live in memory only: codes for 5 minutes and one use, notifications for
 Text about money or identity is dropped on arrival. No message is written to disk or to a log.
 Authenticator accounts are different: their keys must be stored, in a file that only your user can read.
 """
-import base64, collections, functools, hashlib, hmac, http.client, json, os, re, secrets, select, shutil, socket, socketserver, subprocess, sys
-import threading, time, unicodedata, urllib.parse
+import base64, collections, contextlib, fcntl, functools, glob, hashlib, hmac, http.client, itertools, json, os, re, secrets, select, shlex, shutil, socket
+import socketserver, subprocess, sys, threading, time, unicodedata, urllib.parse
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
@@ -86,7 +88,14 @@ def digest(token): return hashlib.sha256(token.encode()).hexdigest()
 
 # ---------------------------------------------------------------- authenticator accounts
 
-ACCOUNTS, ACCOUNTS_LOCK = HOME / "accounts.json", threading.Lock()
+ACCOUNTS = HOME / "accounts.json"
+
+
+@contextlib.contextmanager
+def changing_accounts():
+    """One change at a time, also between the service and the command line, so that neither undoes what the other added."""
+    HOME.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with os.fdopen(os.open(HOME / "accounts.lock", os.O_WRONLY | os.O_CREAT, 0o600), "w") as f: fcntl.flock(f, fcntl.LOCK_EX); yield
 
 
 def load_accounts():
@@ -137,17 +146,24 @@ def read_uri(uri):
 def add_accounts(uris):
     """Returns {title: what happened}. Never replaces an account that is already here."""
     out = {}
-    with ACCOUNTS_LOCK:
+    with changing_accounts():
         have = load_accounts()
         for a in (a for uri in uris for a in read_uri(uri)):
             t = title(a)
             if a.pop("kind") != "totp" or a["algorithm"] not in ("sha1", "sha256", "sha512"): out[t] = "not supported"
             elif PRIVATE.search(t): out[t] = "held-back"
-            elif any(b["secret"] == a["secret"] for b in have): out[t] = "already here"
+            elif any(b["secret"] == a["secret"] for b in have): out.setdefault(t, "already here")
             elif any(title(b) == t for b in have): out[t] = "another one with this name is here"
             else: have.append(a); out[t] = "added"
         save(have, ACCOUNTS)
     return out
+
+
+def export_part(uri):
+    """A big export is split over several QR codes. Returns (which export, this code's number, how many codes)."""
+    data = urllib.parse.unquote(re.search(r"[?&]data=([^&]+)", uri)[1]).replace(" ", "+")
+    part = {number: value for number, value in fields(base64.b64decode(data + "==")) if number != 1}
+    return part.get(5, 0), part.get(4, 0) + 1, part.get(3) or 1
 
 
 def totp(a, now):
@@ -485,6 +501,79 @@ def serve(listen=None):
         threading.Thread(target=TcpServer((host, int(port)), inbox).serve_forever, daemon=True).start()
     UnixServer(RUN / "in.sock", inbox, False).serve_forever()
 
+# ---------------------------------------------------------------- a QR code in the terminal
+
+# ISO/IEC 18004, versions 1 to 9 at the lowest error correction: (bytes of data, bytes of correction in a block, blocks)
+QR_SIZES = ((19, 7, 1), (34, 10, 1), (55, 15, 1), (80, 20, 1), (108, 26, 1), (136, 18, 2), (156, 20, 2), (194, 24, 2), (232, 30, 2))
+QR_MASKS = (lambda x, y: (x + y) % 2, lambda x, y: y % 2, lambda x, y: x % 3, lambda x, y: (x + y) % 3, lambda x, y: (x // 3 + y // 2) % 2,
+            lambda x, y: x * y % 2 + x * y % 3, lambda x, y: (x * y % 2 + x * y % 3) % 2, lambda x, y: ((x + y) % 2 + x * y % 3) % 2)
+
+
+def correction(data, size):
+    """Reed-Solomon: the bytes that let a reader repair the data."""
+    def times(a, b):
+        out = 0
+        while b: out ^= a * (b & 1); a = a << 1 ^ (a >> 7) * 0x11D; b >>= 1
+        return out
+    factors, root = [1] + [0] * size, 1
+    for _ in range(size):
+        for i in range(size, 0, -1): factors[i] ^= times(factors[i - 1], root)
+        root = times(root, 2)
+    rest = [0] * size
+    for b in data: top = b ^ rest[0]; rest = [r ^ times(f, top) for r, f in zip(rest[1:] + [0], factors[1:])]
+    return rest
+
+
+def qr_code(text):
+    """Rows of 0 and 1, where 1 is dark. None if the text is too long."""
+    data = text.encode(); v = next((i for i, size in enumerate(QR_SIZES, 1) if len(data) + 2 <= size[0]), None)
+    if not v: return None
+    room, extra, blocks = QR_SIZES[v - 1]; n = 17 + 4 * v
+    data = ((((4 << 8 | len(data)) << 8 * len(data)) | int.from_bytes(data, "big")) << 4).to_bytes(len(data) + 2, "big")
+    data = (data + b"\xec\x11" * room)[:room]; parts = [data[i * room // blocks:(i + 1) * room // blocks] for i in range(blocks)]
+    stream = [b for column in zip(*parts) for b in column] + [b for column in zip(*(correction(p, extra) for p in parts)) for b in column]
+    bits = itertools.chain((b >> i & 1 for b in stream for i in range(7, -1, -1)), itertools.repeat(0))
+    fixed = {}                                                   # (x, y): dark or not, for everything that is not data
+    def square(cx, cy, reach, dark):
+        for x, y in itertools.product(range(cx - reach, cx + reach + 1), range(cy - reach, cy + reach + 1)):
+            if 0 <= x < n and 0 <= y < n: fixed[x, y] = int(max(abs(x - cx), abs(y - cy)) in dark)
+    for i in range(n): fixed[i, 6] = fixed[6, i] = 1 - i % 2
+    lines = [6, *([4 * v + 10] if v < 7 else [2 * v + 8, 4 * v + 10])] if v > 1 else []
+    for x, y in itertools.product(lines, lines):
+        if (x, y) not in ((6, 6), (6, lines[-1]), (lines[-1], 6)): square(x, y, 2, (0, 2))
+    for x, y in ((3, 3), (n - 4, 3), (3, n - 4)): square(x, y, 4, (0, 1, 3))
+    def check(value, size, by):                                  # the version and the mask have their own small error correction
+        rest = value << size
+        while rest.bit_length() > size: rest ^= by << rest.bit_length() - size - 1
+        return value << size | rest
+    if v > 6:
+        for i in range(18): fixed[i // 3, n - 11 + i % 3] = fixed[n - 11 + i % 3, i // 3] = check(v, 12, 0x1F25) >> i & 1
+    def label(mask):
+        word = check(8 | mask, 10, 0x537) ^ 0x5412
+        for i in range(15):
+            fixed[8, i + (i > 5) if i < 8 else n - 15 + i] = fixed[n - 1 - i if i < 8 else 15 - i - (i > 8), 8] = word >> i & 1
+        fixed[8, n - 8] = 1
+    label(0); free = [(x - side, y) for turn, x in enumerate([*range(n - 1, 6, -2), 5, 3, 1]) for y in (range(n) if turn % 2 else range(n - 1, -1, -1))
+                      for side in (0, 1) if (x - side, y) not in fixed]
+    plain_bits = dict(zip(free, bits)); best = None
+    for mask, flips in enumerate(QR_MASKS):                      # the standard wants the mask that a camera confuses least
+        label(mask); grid = [[fixed[x, y] if (x, y) in fixed else plain_bits[x, y] ^ (not flips(x, y)) for x in range(n)] for y in range(n)]
+        rows = ["".join(map(str, r)) for r in (*grid, *zip(*grid))]
+        cost = (sum(len(m[0]) - 2 for r in rows for m in re.finditer("0{5,}|1{5,}", r)) + 40 * sum(len(re.findall("(?=00001011101|10111010000)", r)) for r in rows)
+                + 3 * sum(len({grid[y][x], grid[y][x + 1], grid[y + 1][x], grid[y + 1][x + 1]}) == 1 for x in range(n - 1) for y in range(n - 1))
+                + 10 * int(abs(sum(map(sum, grid)) * 20 / n ** 2 - 10)))
+        if not best or cost < best[0]: best = cost, grid
+    return best[1]
+
+
+def show_qr(text):
+    """Only for a person who looks at a terminal: black on white in any theme, two rows of squares in one line of text."""
+    rows = qr_code(text) if sys.stdout.isatty() else None
+    if not rows or len(rows) + 8 > shutil.get_terminal_size().columns: return
+    edge = [0] * (len(rows) + 8); rows = [edge] * 4 + [[0] * 4 + r + [0] * 4 for r in rows] + [edge] * 5
+    for top, bottom in zip(rows[::2], rows[1::2]): print("\x1b[38;5;16;48;5;231m" + "".join(" ▄▀█"[2 * a + b] for a, b in zip(top, bottom)) + "\x1b[0m")
+    return True
+
 # ---------------------------------------------------------------- the command line
 
 
@@ -571,8 +660,131 @@ def add(name):
     if not config["url"]: raise SystemExit("Run `pingthrough setup` first.")
     token = secrets.token_urlsafe(32); config["devices"][name] = digest(token); save(config)
     link = f"{config['url']}/setup#{token}"
-    if shutil.which("qrencode"): subprocess.run(["qrencode", "-t", "ANSIUTF8", link])
+    show_qr(link)
     print(f"Open this on the phone. It is a secret, shown once:\n\n  {link}\n")
+
+
+PICTURES = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".avif", ".heic", ".heif")
+IN = ("added", "already here")
+
+
+def picture_reader():
+    """Reading pictures needs two packages that pingthrough itself does not. None when they are missing."""
+    try: import zxingcpp; from PIL import Image
+    except ImportError: return None
+    def read(path):
+        with Image.open(path) as picture: picture = picture.convert("RGBA")
+        page = Image.new("RGBA", picture.size, "white"); page.alpha_composite(picture)
+        return [b.text for b in zxingcpp.read_barcodes(page.convert("L"), formats=zxingcpp.BarcodeFormat.QRCode, text_mode=zxingcpp.TextMode.Plain)]
+    return read
+
+
+def add_reader():
+    """The one command that adds it to the way pingthrough was installed here."""
+    if "/pipx/" in sys.prefix: return "pipx inject pingthrough zxing-cpp pillow"
+    if sys.prefix != sys.base_prefix and "/uv/tools/" not in sys.prefix: return f"{shlex.quote(sys.executable)} -m pip install zxing-cpp pillow"
+    return 'uv tool install --force "pingthrough[pictures] @ git+https://github.com/wicolian/pingthrough"'
+
+
+def dropped_words(line):
+    """What a terminal types when files are dropped on it: quoted, escaped, or just the path with its spaces."""
+    if Path(line).expanduser().exists(): return [line]
+    try: return shlex.split(line)
+    except ValueError: return [line]
+
+
+def find_pictures(words, again=True):
+    """The files that these paths, folders and patterns mean, and the words that mean nothing."""
+    files, lost = [], []
+    for word in words:
+        if word.startswith("file://"): word = urllib.parse.unquote(urllib.parse.urlsplit(word).path)
+        path = Path(word).expanduser()
+        if path.is_dir(): files += sorted(p for p in path.iterdir() if p.suffix.lower() in PICTURES and p.is_file())
+        elif path.exists(): files.append(path)
+        elif hits := sorted(glob.glob(str(path))):
+            more, bad = find_pictures(hits, False); files += more; lost += bad
+        elif again and (inner := dropped_words(word)) != [word]: more, bad = find_pictures(inner, False); files += more; lost += bad
+        else: lost.append(word)
+    return list(dict.fromkeys(files)), lost
+
+
+def count(n, word): return f"{n} {word}{'' if n == 1 else 's'}"
+def listed(names): return ", ".join(plain(n) or "no name" for n in names)      # a QR code can hold any text, so never trust it to a terminal
+
+
+def take_accounts(uris):
+    """Adds what can be read and says what happened. Returns the codes that nobody needs any more, because their accounts are in, or on the
+    phone that made the export, and the names that were not copied. None if there was no code to read."""
+    parts, good, exports, bad = {}, [], set(), 0
+    for uri in dict.fromkeys(uris):
+        try:
+            names = [title(a) for a in read_uri(uri)]
+            if uri.startswith("otpauth-migration:"): which, number, size = export_part(uri); parts.setdefault((which, size), set()).add(number); exports.add(uri)
+        except Exception: bad += 1; continue                     # never the text or the error: it could hold a key
+        good.append((uri, names))
+    if bad: print(f"{count(bad, 'code')} could not be understood, so nothing was taken from {'it' if bad == 1 else 'them'}.", file=sys.stderr)
+    if not good: return None
+    out = add_accounts([uri for uri, _ in good]); are_in = [t for t, r in out.items() if r in IN]; before = sum(r == IN[1] for r in out.values())
+    whole = sum(size for _, size in parts) + len(good) - len(exports)
+    n = len(are_in); print(f"Read {len(good) if whole <= len(good) else f'{len(good)} of {whole}'} code{'' if whole == 1 else 's'}. {count(n or 'No', 'account')} "
+                           + ("is" if n == 1 else "are") + (" in, as before." if n and before == n else f" in, {before} of them as before." if before else " in."))
+    for result, why in (("held-back", "Held back, because it is about money or identity"), ("not supported", "Not copied, because this kind of code cannot be made here"),
+                        ("another one with this name is here", "Not copied, because another account with this name is here")):
+        if names := [t for t, r in out.items() if r == result]: print(f"{why}: {listed(names)}")
+    if gaps := [i for (_, size), have in parts.items() for i in range(1, size + 1) if i not in have]:
+        print(f"{'One more screenshot is' if len(gaps) == 1 else f'{len(gaps)} more screenshots are'} missing: {', '.join(f'code {i}' for i in gaps)}. Add {'it' if len(gaps) == 1 else 'them'} the same way, unless you did before.")
+    return {uri for uri, names in good if uri in exports or all(out.get(t) in IN for t in names)}, [t for t in out if t not in are_in]
+
+
+def refuse_text(): raise SystemExit("That text is a key, and a command is visible to other programs and stays in your shell history.\nPipe it instead:  pingthrough accounts add -")
+
+
+def from_text():
+    if sys.stdin.isatty(): import getpass; text = getpass.getpass("Paste the otpauth text and press Enter (it stays hidden): ")
+    else: text = sys.stdin.read()
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if take_accounts(lines) is None: raise SystemExit("Send the otpauth text itself, one code on each line.")
+
+
+def from_pictures(words):
+    if any("otpauth" in w and "://" in w for w in words): refuse_text()
+    files, lost = find_pictures(words); read = picture_reader()
+    for word in lost: print(f"There is no file {plain(word)}", file=sys.stderr)
+    if not files: raise SystemExit("No picture to read.")
+    if not read:
+        raise SystemExit(f"Reading pictures needs one more part. Add it once, then run this again:\n  {add_reader()}\n"
+                         "Or use your phone, which needs nothing here:\n  pingthrough accounts add")
+    codes, uris = {}, []
+    for f in files:
+        try: seen = f.stat(); texts = read(f)
+        except Exception: print(f"{plain(str(f))}: this file cannot be opened as a picture. Save it as PNG or JPEG.", file=sys.stderr); continue
+        mine = [t for t in texts if t.lower().startswith("otpauth")]
+        if mine: codes[f] = seen, mine; uris += mine
+        else: print(f"{plain(str(f))}: no authenticator QR code found. The whole code must be in the picture.", file=sys.stderr)
+    if not (result := take_accounts(uris)): raise SystemExit(1)
+    offer_to_delete({f: seen for f, (seen, mine) in codes.items() if result[0].issuperset(mine)}, bool(result[1]))
+
+
+def offer_to_delete(files, some_left_out):
+    """Only files from this command that were read in full, only for a typed yes, and only if they are still the same files."""
+    links = [f for f in files if f.is_symlink()]; files = {f: seen for f, seen in files.items() if f not in links}
+    for f in links: print(f"{plain(str(f))} is a link to another file. Delete that one yourself: it holds your keys.")
+    if not files: return
+    one = len(files) == 1; warning = f"Anyone who has {'this picture' if one else 'these pictures'} can make your codes"
+    print(f"\n{warning}{':' if sys.stdin.isatty() else ', so delete ' + ('it:' if one else 'them:')}\n" + "\n".join(f"  {plain(str(f))}" for f in files))
+    if not (sys.stdin.isatty() and sys.stdout.isatty()): return
+    if some_left_out: print("First make sure that the accounts that were not copied are still on your phone.")
+    try: answer = input(f"Delete {'it' if one else f'these {len(files)} pictures'}? Type yes: ")
+    except (EOFError, KeyboardInterrupt): print(); answer = ""
+    if answer.strip().lower() != "yes": return print("Kept.")
+    gone = 0
+    for f, seen in files.items():
+        try:
+            now = f.lstat()
+            if (now.st_ino, now.st_dev, now.st_size, now.st_mtime_ns) != (seen.st_ino, seen.st_dev, seen.st_size, seen.st_mtime_ns): raise OSError("it changed")
+            f.unlink(); gone += 1
+        except OSError as e: print(f"{plain(str(f))} is still there: {e.strerror or e}", file=sys.stderr)
+    print(f"{count(gone, 'picture')} deleted. Delete the copies on your phone and in your cloud photos too.")
 
 
 def accounts(args):
@@ -581,12 +793,21 @@ def accounts(args):
         config = load()
         if not config["url"]: raise SystemExit("Run `pingthrough setup` first.")
         token = secrets.token_urlsafe(32); config["adding"] = {"key": digest(token), "until": time.time() + 900}; save(config)
-        return print(f"Open this on the phone with the authenticator app. It works for 15 minutes:\n\n  {config['url']}/accounts#{token}\n")
+        link = f"{config['url']}/accounts#{token}"; shown = show_qr(link)
+        print(f"{'Point your phone at this code, or open' if shown else 'Open'} this on the phone with the authenticator app. It works for 15 minutes:\n\n  {link}\n")
+        if not (sys.stdin.isatty() and sys.stdout.isatty()): return
+        if not picture_reader(): return print(f"To drop screenshots into this terminal too, add the picture reader once:\n  {add_reader()}")
+        with contextlib.suppress(ImportError): import readline      # noqa: F401  a long line of dropped files needs it on macOS
+        try: dropped = input("Or drop the screenshots here and press Enter. Done on the phone? Just press Enter: ").strip()
+        except (EOFError, KeyboardInterrupt): return print()
+        return from_pictures(dropped_words(dropped)) if dropped else None
+    if args[0] == "add": return from_text() if args[1:] == ["-"] else from_pictures(args[1:])
     if args[0] == "remove" and len(args) > 1:
         hits = find_accounts(" ".join(args[1:]))
         if len(hits) != 1: raise SystemExit("No such account." if not hits else "More than one matches:\n" + "\n".join(map(title, hits)))
-        save([a for a in load_accounts() if a != hits[0]], ACCOUNTS); return print(f"{title(hits[0])} is forgotten here. Your phone still has it.")
-    raise SystemExit("pingthrough accounts [add | remove NAME]")
+        with changing_accounts(): save([a for a in load_accounts() if a != hits[0]], ACCOUNTS)
+        return print(f"{title(hits[0])} is forgotten here. Your phone still has it.")
+    raise SystemExit("pingthrough accounts [add [SCREENSHOT... | -] | remove NAME]")
 
 
 # ---------------------------------------------------------------- MCP: the same, for agents
