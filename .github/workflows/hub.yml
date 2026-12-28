@@ -1,7 +1,8 @@
 name: Hub
 on:
   push:
-    branches: [hub, main]
+    branches: [hub, hub-next, main]
+    tags: ["v[0-9]*"]
   pull_request:
 permissions:
   contents: read
@@ -35,24 +36,22 @@ jobs:
           python3 ../tests/test_hub.py
           python3 ../tests/test_one_command.py
   release-build:
-    strategy:
+    if: github.ref_type != 'tag'
+    strategy: &platforms
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-musl
-          - os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-musl
-          - os: macos-latest
-            target: aarch64-apple-darwin
-          - os: macos-latest
-            target: x86_64-apple-darwin
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - run: rustup update stable --no-self-update && rustup default stable
-      - run: rustup target add ${{ matrix.target }}
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y musl-tools
-      - run: cargo build --locked --release --manifest-path server/Cargo.toml --target ${{ matrix.target }}
+        platform: [linux, macos]
+    uses: ./.github/workflows/hub-platform.yml
+    with:
+      platform: ${{ matrix.platform }}
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: check
+    # Only the tag publisher inherits this grant. Compilation always uses read.
+    permissions:
+      contents: write
+    strategy: *platforms
+    uses: ./.github/workflows/hub-platform.yml
+    with:
+      platform: ${{ matrix.platform }}

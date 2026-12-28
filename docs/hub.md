@@ -25,17 +25,55 @@ never move, and notifications stay on. A question that is open when the hub stop
 
 ## Add the program
 
-There is no release to download yet, so build it once with stable Rust and a C compiler (Linux or macOS):
+### Download a release
+
+Open [Releases](https://github.com/wicolian/pingthrough/releases) and choose a version with
+hub files. Download the file for the machine running pingthrough and `SHA256SUMS-hub.txt`
+from the **same release**. Version 0.1.0 predates these downloads. Linux and macOS files
+arrive independently, so a release can show only one platform while the other builds.
+
+| Machine | File |
+|---|---|
+| Linux, Intel or AMD 64-bit | `pingthrough-hub-x86_64-unknown-linux-musl` |
+| Linux, ARM64 | `pingthrough-hub-aarch64-unknown-linux-musl` |
+| Mac, Apple silicon | `pingthrough-hub-aarch64-apple-darwin` |
+| Mac, Intel | `pingthrough-hub-x86_64-apple-darwin` |
+
+In the download folder, set `file` to the name in the table. This example checks
+the Linux Intel/AMD download before installing it.
+
+```sh
+(
+  set -e
+  file=pingthrough-hub-x86_64-unknown-linux-musl
+  expected=$(awk -v name="$file" '$2 == name {print $1}' SHA256SUMS-hub.txt)
+  test -n "$expected"
+  if command -v sha256sum >/dev/null; then
+    printf '%s  %s\n' "$expected" "$file" | sha256sum -c -
+  else
+    printf '%s  %s\n' "$expected" "$file" | shasum -a 256 -c -
+  fi
+  mkdir -p "$HOME/.local/bin"
+  install -m 755 "$file" "$HOME/.local/bin/pingthrough-hub"
+)
+```
+
+If the check fails, stop and download both files again. After a successful install,
+run `pingthrough hub on`. If the install directory is outside your PATH, run
+`PINGTHROUGH_HUB_BIN="$HOME/.local/bin/pingthrough-hub" pingthrough hub on` instead.
+Run it again after replacing the program.
+
+### Build from source
+
+With stable Rust and a C compiler on Linux or macOS, you can also build the hub locally.
 
 ```sh
 git clone https://github.com/wicolian/pingthrough && cd pingthrough
 cargo build --locked --release --manifest-path server/Cargo.toml
-install -m 755 server/target/release/pingthrough ~/.local/bin/pingthrough-hub
-pingthrough hub on
+mkdir -p "$HOME/.local/bin"
+install -m 755 server/target/release/pingthrough "$HOME/.local/bin/pingthrough-hub"
+PINGTHROUGH_HUB_BIN="$HOME/.local/bin/pingthrough-hub" pingthrough hub on
 ```
-
-It must be on your PATH as `pingthrough-hub`. Somewhere else? Name it once: `PINGTHROUGH_HUB_BIN=/path/to/it pingthrough hub on`.
-After you replace the program with a newer one, run `pingthrough hub on` again.
 
 ## How the two fit together
 

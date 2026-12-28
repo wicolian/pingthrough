@@ -1,0 +1,90 @@
+name: Hub platform
+on:
+  workflow_call:
+    inputs:
+      platform:
+        required: true
+        type: string
+
+jobs:
+  build:
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    runs-on: ${{ inputs.platform == 'macos' && 'macos-latest' || matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    env:
+      CARGO_BUILD_JOBS: "2"
+      TARGET: ${{ matrix.arch }}-${{ inputs.platform == 'linux' && 'unknown-linux-musl' || 'apple-darwin' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: rustup target add "$TARGET"
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Build the standalone hub
+        run: |
+          cargo build --locked --release --manifest-path server/Cargo.toml --target "$TARGET"
+          cp "server/target/$TARGET/release/pingthrough" "pingthrough-hub-$TARGET"
+      - if: github.event_name == 'push' && github.ref_type == 'tag'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hub-${{ inputs.platform }}-${{ matrix.arch }}
+          path: pingthrough-hub-${{ env.TARGET }}
+          if-no-files-found: error
+          overwrite: true
+
+  attach:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    needs: build
+    # Only serialize the two short uploads, never their runner queues or builds.
+    concurrency:
+      group: hub-assets-${{ github.ref }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: hub-${{ inputs.platform }}-*
+          merge-multiple: true
+          path: out
+      - name: Attach this platform and refresh the shared checksum file
+        working-directory: out
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          PLATFORM: ${{ inputs.platform }}
+        run: |
+          set -euo pipefail
+          case "$PLATFORM" in
+            linux) suffix=unknown-linux-musl; other=apple-darwin ;;
+            macos) suffix=apple-darwin; other=unknown-linux-musl ;;
+            *) exit 1 ;;
+          esac
+          files=("pingthrough-hub-x86_64-$suffix" "pingthrough-hub-aarch64-$suffix")
+          for file in "${files[@]}"; do test -s "$file"; done
+          repo="$GITHUB_REPOSITORY"
+          # Android may have created the release between view and create.
+          gh release view "$TAG" --repo "$repo" >/dev/null 2>&1 ||
+            gh release create "$TAG" --repo "$repo" --verify-tag --title "$TAG" --generate-notes ||
+            gh release view "$TAG" --repo "$repo" >/dev/null
+
+          existing=$(gh release view "$TAG" --repo "$repo" --json assets --jq '.assets[].name')
+          checks=("${files[@]}")
+          for arch in x86_64 aarch64; do
+            file="pingthrough-hub-$arch-$other"
+            if grep -Fxq "$file" <<< "$existing"; then
+              gh release download "$TAG" --repo "$repo" --pattern "$file"
+              checks+=("$file")
+            fi
+          done
+          sha256sum "${checks[@]}" | LC_ALL=C sort -k2 > SHA256SUMS-hub.txt
+          gh release upload "$TAG" --repo "$repo" --clobber "${files[@]}"
+          gh release upload "$TAG" --repo "$repo" --clobber SHA256SUMS-hub.txt
