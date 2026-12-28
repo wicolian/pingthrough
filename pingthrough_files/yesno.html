@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#131519" media="(prefers-color-scheme:dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pingthrough">
+<title>Pingthrough</title>
+<link rel="icon" href="/y/icon-180.png">
+<link rel="apple-touch-icon" href="/y/icon-180.png">
+<link rel="manifest" href="app.webmanifest" id="manifest">
+<script>
+// An installed Chrome app sends the manifest's start address to Google, and it holds the secret link. Only iOS needs a manifest.
+if (!/Apple/.test(navigator.vendor)) document.getElementById("manifest").remove()
+</script>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--ink:#16181d;--soft:#5b6270;--line:#dfe2e8;--panel:#f1f2f5;--go:#0b57d0;--on-go:#fff;--on-ink:#fff;--bad:#a82a1e;--ease:cubic-bezier(.22,1,.36,1)}
+@media(prefers-color-scheme:dark){:root{--bg:#131519;--ink:#eceef2;--soft:#a3aab8;--line:#2c313a;--panel:#1f232a;--go:#8ab4ff;--on-go:#0b1a33;--on-ink:#131519;--bad:#ff9b8f}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,sans-serif;-webkit-text-size-adjust:100%}
+body{position:fixed;inset:0;height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+h1,h2,p,ol{margin:0}p{text-wrap:pretty}.soft{color:var(--soft)}strong{font-weight:600}
+main,footer{width:100%;max-width:34rem;margin:0 auto;padding:0 24px}
+main.more{-webkit-mask-image:linear-gradient(#000 calc(100% - 40px),transparent);mask-image:linear-gradient(#000 calc(100% - 40px),transparent)}
+main{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;outline:0}
+h1{font-weight:600;letter-spacing:-.025em;line-height:1.14;text-wrap:pretty;overflow-wrap:anywhere;outline:0}
+#ask{margin-top:auto;padding:24px 0 22px}#ask h1{margin-top:8px}
+#ask h1.small{line-height:1.32;letter-spacing:-.012em;font-weight:500}#end{display:block}#ask.over h1{color:var(--soft)}
+#home{padding:max(9vh,32px) 0 24px}#home h1{font-size:38px;margin-bottom:10px}
+#recent{list-style:none;padding:0;margin-top:36px}#recent li{padding:14px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}#recent small{display:block;font-size:15px;color:var(--soft)}
+#recent small strong{color:var(--ink)}
+.steps{list-style:none;padding:0;margin-top:32px;counter-reset:s}.steps li{counter-increment:s;display:flex;gap:16px;padding:10px 0}.steps li::before{content:counter(s);flex:none;width:1ch;font-weight:600;color:var(--go);font-variant-numeric:tabular-nums}
+.note{margin-top:28px}.note strong{display:block}
+footer{flex:none;padding-bottom:max(20px,env(safe-area-inset-bottom))}
+#line{transform-origin:left;height:3px;border-radius:2px;background:var(--line);overflow:hidden}#line i{display:block;height:100%;border-radius:2px;background:var(--ink);transform-origin:left}
+#status{min-height:52px;padding:13px 0;font-size:15px;line-height:26px;color:var(--soft);display:flex;justify-content:space-between;gap:16px;font-variant-numeric:tabular-nums}
+#status.bad{color:var(--bad)}#status.wrap{line-height:1.4}#time{flex:none}
+#keys{display:flex;gap:12px}#keys.tall{flex-direction:column;gap:8px}
+button{flex:1 1 0;min-width:0;min-height:76px;border:0;border-radius:20px;padding:0 20px;font:600 24px/1.2 system-ui,-apple-system,sans-serif;letter-spacing:-.01em;background:var(--ink);color:var(--on-ink);cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none;overflow:hidden;
+transition:flex-grow .42s var(--ease),opacity .28s,transform .18s var(--ease),padding .42s var(--ease),margin .42s var(--ease)}
+button.yes,button.go{background:var(--go);color:var(--on-go)}
+button.go,button.ok{min-height:60px;font-size:19px;border-radius:16px}button.ok{background:var(--panel);color:var(--ink)}
+.tall button{flex:none;min-height:60px;padding:12px 20px;font-size:19px;text-align:left;border-radius:16px;overflow-wrap:anywhere;background:var(--panel);color:var(--ink)}
+.tall button.none{min-height:44px;padding:8px 20px;background:none;color:var(--soft);font-size:17px;font-weight:400}
+button:active{transform:scale(.97)}button:focus-visible{outline:3px solid var(--go);outline-offset:3px}
+button:disabled{opacity:.32;cursor:default;transform:none}
+.sent button{flex-grow:0;padding:0;opacity:0;margin-left:-12px}.sent button:first-child{margin:0 -12px 0 0}.sent button.mine{flex-grow:1;padding:0 20px;opacity:1;margin:0}
+.tall.sent button{flex:none;padding:12px 20px;margin:0;opacity:.18}.tall.sent button.mine{opacity:1;background:var(--go);color:var(--on-go)}
+[hidden]{display:none!important}
+@media(max-height:600px){button{min-height:60px}#status{min-height:44px;padding:9px 0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<main id="main">
+  <section id="ask" hidden><p class="soft" id="who"></p><h1 id="text" dir="auto" tabindex="-1"></h1><i id="end"></i></section>
+  <section id="home">
+    <h1 id="title" tabindex="-1">One moment</h1><p class="soft" id="lead">Looking for your server.</p>
+    <ol class="steps" id="install" hidden>
+      <li><span>In Safari tap <strong>Share</strong>. If you do not see it, tap <strong>•••</strong> first.</span></li>
+      <li><span>Choose <strong>Add to Home Screen</strong>, leave <strong>Open as Web App</strong> on, and tap <strong>Add</strong>.</span></li>
+      <li><span>Open <strong>Pingthrough</strong> from the Home Screen and turn on notifications there.</span></li></ol>
+    <p class="note soft" id="note" hidden><strong></strong><span></span></p>
+    <ol id="recent" aria-label="Recent"></ol>
+  </section>
+</main>
+<footer>
+  <div id="line" hidden><i></i></div>
+  <div id="status"><span id="say" role="status"></span><span id="time"></span></div>
+  <div id="keys"></div>
+</footer>
+<script>
+const $ = id => document.getElementById(id), token = location.pathname.split("/")[2], server = `/p/${token}/`
+const apple = /Apple/.test(navigator.vendor) && navigator.maxTouchPoints > 0, installed = navigator.standalone || matchMedia("(display-mode:standalone)").matches
+const calm = matchMedia("(prefers-reduced-motion:reduce)").matches, READY = 1000
+const call = (what, body) => fetch(server + what, { cache: "no-store", signal: AbortSignal.timeout(8000), ...body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } })
+const clock = ago => new Date(Date.now() - ago * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+const move = (e, from, ms = 420) => calm || e.animate([from, {}], { duration: ms, easing: "cubic-bezier(.22,1,.36,1)", fill: "backwards" })
+let now = { questions: [], recent: [] }, item = null, state = "home", lost = false, gone = false, seenEnd = false, readyAt = 0, early = false, message = "", push = "", stale = true, timer, round = 0
+let read = JSON.parse(localStorage.getItem("read") || "[]")          // notices this phone has dismissed
+const over = new Set()                                               // questions this page is done with
+
+// ---- one item on the screen. It stays until it is answered or ends: a new question never takes its place under a thumb.
+
+const waiting = () => now.questions.filter(q => !over.has(q.id))
+const notice = () => now.recent.find(r => !r.answer && !read.includes(r.id))
+const left = () => item.until - performance.now() / 1000
+
+function next() {
+  const q = waiting()[0], n = notice()
+  if (q) open({ ...q, until: performance.now() / 1000 + q.seconds_left }, "ask")
+  else if (n) open(n, "notice")
+  else home()
+}
+
+function open(what, kind) {
+  item = what; item.time = clock(item.seconds_ago); state = kind; message = ""; seenEnd = false; readyAt = performance.now() + READY; early = false
+  $("home").hidden = true; $("ask").hidden = false; $("ask").className = ""; $("line").hidden = false
+  $("who").textContent = kind === "ask" ? `${item.from} asks` : `${item.from} says, ${item.time}`; $("text").textContent = item.text
+  const id = item.id, key = (label, kind, press) => {
+    const b = document.createElement("button"); b.textContent = label; b.className = kind; b.disabled = true; b.setAttribute("aria-describedby", "text")
+    // A press that began before the question could be read is not an answer to it.
+    b.onclick = () => { if (performance.now() >= readyAt && !early && item?.id === id) press(b) }; return b }
+  $("keys").className = item.choices?.length ? "tall" : ""
+  $("keys").replaceChildren(...kind === "notice" ? [key("OK", "ok", dismiss)]
+    : item.choices.length ? [...item.choices.map(c => key(c, "", b => send(b, { id, answer: "choice", choice: c }))), key("None of these", "none", b => send(b, { id, answer: "no" }))]
+    : [key("No", "no", b => send(b, { id, answer: "no" })), key("Yes", "yes", b => send(b, { id, answer: "yes" }))])
+  fit(); draw(); $("main").scrollTop = 0; $("text").focus({ preventScroll: true })
+  move($("ask"), { opacity: 0, transform: "translateY(28px)" }, 620); move($("line"), { transform: "scaleX(0)" }, 900)
+  setTimeout(draw, READY + 20)
+}
+
+function fit() {        // the question is as large as the screen lets it be, and small text scrolls
+  const main = $("main"), h = $("text"); h.style.overflowWrap = "normal"
+  for (const size of [64, 56, 50, 44, 38, 33, 28, 24, 21]) { if (size > h.clientWidth / 6) continue; h.style.fontSize = size + "px"; h.className = size < 30 ? "small" : ""; if (main.scrollHeight <= main.clientHeight && h.scrollWidth <= h.clientWidth) break }
+  h.style.overflowWrap = ""
+}
+
+async function send(b, body) {
+  state = "sending"; b.classList.add("mine"); $("keys").classList.add("sent"); navigator.vibrate?.(12); draw()
+  let ok = null
+  try { ok = (await call("answer", body)).ok } catch {}
+  if (item?.id !== body.id) return
+  if (ok) { over.add(body.id); state = "sent"; draw(); const mine = item.id; setTimeout(() => state === "sent" && item?.id === mine && !waiting().length && leave(), 1500) }
+  else { state = "ask"; $("keys").classList.remove("sent"); b.classList.remove("mine"); if (ok === null) message = "No reply from your server. Your answer may not have arrived."; draw() }
+  poll()
+}
+
+function end(why) { over.add(item.id); state = "over"; message = why; $("ask").className = "over"; $("main").className = ""; again() }
+function again() {
+  const b = document.createElement("button"); b.className = "ok"; b.textContent = waiting().length ? "Next question" : "OK"; b.onclick = leave
+  $("keys").className = ""; $("keys").replaceChildren(b); draw() }
+function dismiss() { read = [item.id, ...now.recent.filter(r => !r.answer).map(r => r.id)].slice(0, 40); localStorage.setItem("read", JSON.stringify(read)); leave() }
+async function leave() {
+  state = "leaving"
+  if (!calm) await Promise.all([$("ask"), $("keys"), $("line")].map(e => e.animate([{}, { opacity: 0, transform: e.id === "ask" ? "translateY(-20px)" : "none" }], { duration: 260, easing: "ease-in" }).finished))
+  next()
+}
+
+function home() {
+  item = null; state = "home"; $("main").className = ""; $("ask").hidden = $("line").hidden = true; $("home").hidden = false; $("keys").className = ""; $("keys").replaceChildren(); message = ""; draw()
+  move($("home"), { opacity: 0, transform: "translateY(16px)" })
+}
+
+// ---- what the screen says now
+
+function draw() {
+  const say = (text, bad = false, time = "") => {      // only a real change, so that VoiceOver reads it once
+    if ($("say").textContent !== text) $("say").textContent = text
+    $("time").textContent = time; $("status").className = (bad ? "bad " : "") + (text.length > 44 ? "wrap" : "") }
+  if (state === "ask" || state === "notice") {
+    const ready = performance.now() >= readyAt; seenEnd ||= $("end").getBoundingClientRect().bottom <= $("main").getBoundingClientRect().bottom + 24
+    $("main").classList.toggle("more", !seenEnd)
+    for (const b of $("keys").children) b.disabled = !ready || !seenEnd && !/no/.test(b.className)       // No is never the harder one
+    const t = state === "ask" ? Math.max(0, left()) : 0, time = state === "ask" ? `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")} left` : ""
+    $("line").firstChild.style.transform = `scaleX(${state === "ask" ? Math.min(1, t / item.wait) : 0})`
+    if (state === "ask" && !t) return end("Time is up. Nothing was approved.")
+    const more = waiting().length - (state === "ask")
+    say(message || (lost ? "Cannot reach your server" : ready && !seenEnd ? "Scroll to read all of it" : more > 0 ? `${more} ${state === "ask" ? "more" : more > 1 ? "questions" : "question"} waiting`
+      : state === "ask" ? `Asked at ${item.time}` : ""), message || lost, message ? "" : time)
+  } else if (state === "sending") say("Sending…")
+  else if (state === "sent") { $("line").firstChild.style.transform = "none"; say(`${item.from} has your answer`); if (waiting().length && $("keys").classList.contains("sent")) setTimeout(() => state === "sent" && $("keys").classList.contains("sent") && again(), 900) }
+  else if (state === "over") { say(message); $("keys").firstChild.textContent = waiting().length ? "Next question" : "OK" }
+  else if (state === "home") {
+    $("title").textContent = gone ? "This link was removed" : lost ? "Cannot reach your server" : "Nothing needs you"
+    $("lead").textContent = gone ? "Run pingthrough add on your server for a new one, and open it on this phone." : lost ? "If you use Tailscale, check that it is on. This page keeps trying."
+      : "When an agent has a question, it comes here."
+    const list = gone + JSON.stringify(now.recent.map(r => r.id))
+    if ($("recent").dataset.list !== list) $("recent").dataset.list = list, $("recent").replaceChildren(...gone ? [] : now.recent.map(r => {
+      const li = document.createElement("li"), p = document.createElement("p"), small = document.createElement("small"), what = document.createElement("strong")
+      p.dir = "auto"; p.textContent = r.text
+      what.textContent = !r.answer ? r.from : { yes: "Yes", no: "No", choice: r.choice }[r.answer] || "Not answered"
+      small.append(what, `${!r.answer ? "" : r.by ? ` to ${r.from}` : `, ${r.from}`}${r.by && r.by !== now.device ? ` from ${r.by}` : ""}, ${clock(r.seconds_ago)}`); li.append(p, small); return li }))
+    setup(say)
+  }
+}
+
+// ---- notifications
+
+function setup(say) {
+  const need = gone || lost || !now.device ? "" : push, words = {
+    denied: ["Notifications are blocked", apple ? "Open Settings, then Notifications, then Pingthrough, and allow them." : "Open this site’s settings in your browser and allow notifications."],
+    none: ["This browser cannot show notifications", apple ? "It needs iOS 16.4 or later. Questions still show while this page is open." : "Questions still show while this page is open."],
+    nokey: ["Your server cannot send notifications", "It needs the openssl command. Questions still show while this page is open."] }[need]
+  $("install").hidden = need !== "install"; $("note").hidden = !words
+  if (words) { $("note").children[0].textContent = words[0]; $("note").children[1].textContent = words[1] }
+  if (need === "install") $("title").textContent = "Put this on your Home Screen", $("lead").textContent = "Then your agents can reach you when this phone is locked."
+  if (need === "ask" && !$("keys").firstChild) { const b = document.createElement("button"); b.className = "go"; b.textContent = "Turn on notifications"; b.onclick = () => subscribe(b); $("keys").replaceChildren(b) }
+  if (need !== "ask") $("keys").replaceChildren()
+  say(message || (need === "ask" ? "So this phone can call you when it is locked" : need === "on" ? "Notifications are on" : ""), message && message !== "Turning on…")
+}
+
+const bytes = key => Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0))
+async function look() {      // what this phone still needs. Sending the address again is harmless and repairs a lost one.
+  if (apple && !installed) return "install"
+  if (!("serviceWorker" in navigator && "PushManager" in window && "Notification" in window)) return "none"
+  if (!now.key) return "nokey"
+  if (Notification.permission === "denied") return "denied"
+  if (Notification.permission !== "granted") return "ask"
+  const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription()
+  if (!sub || bytes(now.key).some((b, i) => b !== new Uint8Array(sub.options.applicationServerKey)[i])) return "ask"
+  return (await call("push", { endpoint: sub.endpoint })).ok ? "on" : "ask"
+}
+async function subscribe(b) {
+  b.disabled = true; message = "Turning on…"; draw()
+  try {
+    if (await Notification.requestPermission() === "granted") {
+      const m = (await navigator.serviceWorker.ready).pushManager, old = await m.getSubscription(); if (old) await old.unsubscribe()
+      const sub = await m.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(now.key) }), r = await call("push", { endpoint: sub.endpoint })
+      message = r.ok ? "" : "Your server does not know this browser’s push service."
+    }
+    else message = ""
+    push = message ? "ask" : await look()
+  } catch { message = "That did not work. Try again." }
+  b.disabled = false; if (state === "home") draw()
+}
+
+// ---- the server
+
+async function poll() {
+  clearTimeout(timer); const mine = ++round
+  try {
+    const r = await call("now"); if (mine !== round) return
+    gone = r.status === 403; if (!gone) { const fresh = await r.json(); if (mine !== round) return; now = fresh } lost = false
+  } catch { if (mine !== round) return; lost = true }
+  if (gone) { if (state !== "home") home() }
+  else if (state === "home" && !lost) { if (waiting().length || notice()) next() }
+  else if (state === "ask" && !lost) {
+    const q = now.questions.find(q => q.id === item.id), r = now.recent.find(r => r.id === item.id)
+    if (q) { item.until = performance.now() / 1000 + q.seconds_left; if (message) message = "Your answer did not arrive. Tap again." }
+    else end(r?.by ? `Already answered${r.by === now.device ? "" : ` on ${r.by}`}: ${r.choice || { yes: "Yes", no: "No" }[r.answer]}` : "This question has ended. Nothing was approved.")
+  }
+  if (now.device && stale && !gone && !lost) { stale = false; push = await look().catch(() => "ask") }
+  draw(); if (!document.hidden && mine === round) timer = setTimeout(poll, 2000)
+}
+
+$("main").addEventListener("scroll", () => item && draw(), { passive: true })
+addEventListener("pointerdown", () => early = performance.now() < readyAt, true)
+for (const e of ["pointerup", "pointercancel"]) addEventListener(e, () => setTimeout(() => early = false, 400), true)
+addEventListener("resize", () => { if (item) { fit(); draw() } })
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { stale = true; if (state === "over" || state === "sent") home(); poll() } })
+setInterval(() => (state === "ask" || state === "notice") && draw(), 500)
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/y/sw.js").catch(() => {}); navigator.serviceWorker.onmessage = () => { if (state === "over" || state === "sent") next(); poll() }
+  caches.open("pingthrough").then(c => c.put("/y/link", new Response(token))).catch(() => {})
+}
+poll()
+</script>
+</html>

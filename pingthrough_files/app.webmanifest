@@ -1,0 +1,2 @@
+{"name": "Pingthrough", "short_name": "Pingthrough", "id": "/y/", "start_url": "./", "scope": "/y/", "display": "standalone",
+ "icons": [{"src": "/y/icon-180.png", "sizes": "180x180", "type": "image/png"}, {"src": "/y/icon-512.png", "sizes": "512x512", "type": "image/png"}]}

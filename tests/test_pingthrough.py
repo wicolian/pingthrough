@@ -2,7 +2,7 @@
 
     python3 tests/test_pingthrough.py
 """
-import json, os, subprocess, sys, tempfile, threading, time, unittest, urllib.error, urllib.request
+import base64, hashlib, json, os, socket, subprocess, sys, tempfile, threading, time, unittest, urllib.error, urllib.request
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent.parent / "pingthrough.py"
@@ -131,6 +131,111 @@ class Server(unittest.TestCase):
         self.assertEqual([o["id"] for o in out], [1, 2, 3, 4])
         self.assertEqual(json.loads(out[2]["result"]["content"][0]["text"])["code"], "771206")
         self.assertTrue(out[3]["result"]["isError"])
+
+    # ---- questions for the person
+
+    def tap(self, what="answer", token=None, kind="application/json", site="same-origin", **body):
+        request = urllib.request.Request(f"{self.address}/p/{token or self.token}/{what}", json.dumps(body).encode(), {"Content-Type": kind, "Sec-Fetch-Site": site})
+        try:
+            with urllib.request.urlopen(request, timeout=10) as r: return r.status
+        except urllib.error.HTTPError as e: return e.code
+
+    def asking(self, *args):
+        """An agent that waits in `pingthrough ask`, and its question as the phone sees it."""
+        agent = subprocess.Popen([sys.executable, SCRIPT, "ask", *args], env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(agent.communicate); self.addCleanup(agent.kill)
+        for _ in range(100):
+            if found := self.http(f"/p/{self.token}/now")[1]["questions"]: return agent, found[0]
+            time.sleep(0.05)
+        self.fail("the question never came")
+
+    def outcome(self, agent): out = agent.communicate(timeout=10)[0].strip(); return agent.returncode, out
+
+    def test_only_the_first_tap_on_yes_for_this_question_is_a_yes(self):
+        agent, q = self.asking("Pay 500 rupees to Airtel?", "--from", "Claude")
+        self.assertEqual((q["text"], q["from"]), ("Pay 500 rupees to Airtel?", "Claude"))
+        yes = {"id": q["id"], "answer": "yes"}
+        self.assertEqual(self.tap(**{**yes, "id": "another"}), 409)
+        self.assertEqual(self.tap(token="x" * 43, **yes), 403)
+        self.assertEqual(self.tap(site="cross-site", **yes), 403)
+        self.assertEqual(self.tap(kind="text/plain", **yes), 403)                                        # what a form on another site can send
+        for path in ("/answer", f"/p/{self.token}/answer"):                                             # the agents' own socket cannot answer
+            with socket.socket(socket.AF_UNIX) as local:
+                local.connect(str(Path(self.home.name, "run/read.sock"))); body = json.dumps(yes)
+                local.sendall(f"POST {path} HTTP/1.0\r\nContent-Type: application/json\r\nContent-Length: {len(body)}\r\n\r\n{body}".encode())
+                self.assertIn(b" 403 ", local.recv(100))
+        self.assertIsNone(agent.poll())
+        self.assertEqual(self.tap(**yes), 200); self.assertEqual(self.tap(id=q["id"], answer="no"), 409)
+        self.assertEqual(self.outcome(agent), (0, "yes"))
+        agent, q = self.asking("Sell 40 shares?"); self.tap(id=q["id"], answer="no"); self.assertEqual(self.outcome(agent), (2, "no"))
+
+    def test_silence_a_restart_or_a_lost_agent_is_never_a_yes(self):
+        agent, q = self.asking("Pay now?", "--wait", "1"); self.assertEqual(self.outcome(agent), (3, "no answer")); self.assertEqual(self.tap(id=q["id"], answer="yes"), 409)
+        agent, q = self.asking("Pay now?"); agent.kill(); agent.wait()                                   # nobody would get this answer
+        self.assertEqual(self.tap(id=q["id"], answer="yes"), 409)
+        time.sleep(1.2); self.assertEqual(self.http(f"/p/{self.token}/now")[1]["questions"], [])
+        agent, q = self.asking("Pay now?"); self.server.kill(); self.assertEqual(self.outcome(agent), (1, ""))
+
+    def test_a_choice_never_passes_for_a_yes(self):
+        agent, q = self.asking("Which flight?", "--choices", "6E 204, 07:10", "AI 540, 09:30")
+        for wrong in ({"answer": "yes"}, {"answer": "choice", "choice": "UK 812"}): self.assertEqual(self.tap(id=q["id"], **wrong), 409, wrong)
+        self.assertEqual(self.tap(id=q["id"], answer="choice", choice=q["choices"][1]), 200); self.assertEqual(self.outcome(agent), (4, "AI 540, 09:30"))
+        agent, q = self.asking("Which flight?", "--choices", "A 1", "B 2"); self.tap(id=q["id"], answer="no"); self.assertEqual(self.outcome(agent), (2, "no"))
+        for bad in (["Yes, pay", "Later"], ["Only one"], ["Same", "same"]):
+            refused = self.run_cli("ask", "Pay?", "--choices", *bad); self.assertEqual((refused.returncode, refused.stdout), (1, ""), bad)
+
+    def test_the_person_sees_exactly_the_text_and_it_is_not_written_down(self):
+        self.assertEqual(self.run_cli("tell", "Filed <b>\u202e005\u202c\u200b\n rupees\u3164", "--from", "Tax\u2066 agent").returncode, 0)
+        seen = self.http(f"/p/{self.token}/now")[1]["recent"][0]
+        self.assertEqual((seen["text"], seen["from"], seen["answer"]), ("Filed <b>005 rupees", "Tax agent", None))
+        for bad in ("x" * 501, "\u200b"): self.assertEqual(self.run_cli("ask", bad, "--wait", "1").returncode, 1)      # too long is refused, not cut
+        agent, q = self.asking("Pay the plumber?", "--from", "Claude"); self.tap(id=q["id"], answer="yes"); self.outcome(agent); self.log.flush()
+        written = "".join(p.read_text() for p in Path(self.home.name).rglob("*") if p.is_file())
+        for secret in ("Filed", "plumber", "Claude", self.token, q["id"]): self.assertNotIn(secret, written)
+
+    def test_a_phone_cannot_make_the_server_call_other_addresses(self):
+        for bad in ("http://fcm.googleapis.com/fcm/send/x", "https://127.0.0.1/x", "https://[::1]/x", "https://169.254.169.254/x", "https://100.100.1.1/x", "https://10.0.0.1/x",
+                    "https://fcm.googleapis.com:8443/x", "https://fcm.googleapis.com@10.0.0.1/x", "https://fcm.googleapis.com.evil.test/x", "https://evilpush.apple.com.test/x",
+                    "https://xfcm.googleapis.com/x", "https://web.push.apple.com/a\r\nHost: b", "https://web.push.apple.com/" + "x" * 2000, None):
+            self.assertEqual(self.tap("push", endpoint=bad), 400, bad)
+        self.assertEqual(self.tap("push", site="cross-site", endpoint="https://web.push.apple.com/abc"), 403)
+        self.http(f"/p/{self.token}/now"); self.assertEqual(self.tap("push", endpoint="https://web.push.apple.com/abc"), 200)
+        files = [p for p in Path(self.home.name, "push").iterdir()]
+        self.assertEqual([oct(p.stat().st_mode & 0o777) for p in files], ["0o600"] * 2)                  # the server's key and this phone's address
+        self.run_cli("remove", "iphone"); self.assertEqual([p.name for p in files if p.exists()], ["key.pem"])
+
+    def test_push_services_can_check_who_sends(self):
+        rfc = ("vapid t=eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiJ9.eyJhdWQiOiJodHRwczovL3B1c2guZXhhbXBsZS5uZXQiLCJleHAiOjE0NTM1MjM3NjgsInN1YiI6Im1haWx0bzpwdXNoQGV4YW1wbGUuY29tIn0."
+               "i3CYb7t4xfxCDquptFOepC9GAu_HLGkMlMuCGSK2rpiUfnK9ojFwDXb1JrErtmysazNjjvW2L9OkSSHzvoD1oA, k=BA1Hxzyi1RUM1b5wjxsn7nGxAszw2u61m164i3MrAIxHF6YK5h4SDYic-dRuU_RCPCfA5aq9ojSwk5Y2EmClBPs")
+        self.assertTrue(signed(rfc)); self.assertFalse(signed(rfc.replace("i3CY", "i3CZ")))              # RFC 8292, section 2.4: the check itself works
+        for slot in range(8):                                                                            # numbers of different lengths
+            header = subprocess.run([sys.executable, "-c", f"import pingthrough; print(pingthrough.push_pass('https://web.push.apple.com', {slot}))"], env=self.env, cwd=SCRIPT.parent, capture_output=True, text=True).stdout.strip()
+            self.assertTrue(signed(header), header)
+        self.assertEqual(header.split("k=")[1], self.http(f"/p/{self.token}/now")[1]["key"])              # the key the phone subscribed with
+        claims = json.loads(unb64(header.split(".")[1])); self.assertEqual((claims["aud"], claims["exp"]), ("https://web.push.apple.com", 9 * 21600))
+
+
+def unb64(text): return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def signed(header):
+    """Checks an ES256 signature with plain arithmetic on the curve P-256, so not with the openssl that made it."""
+    p, n = 2**256 - 2**224 + 2**192 + 2**96 - 1, 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551
+    g = (0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296, 0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5)
+    def add(a, b):
+        if not a or not b: return a or b
+        if a[0] == b[0] and (a[1] + b[1]) % p == 0: return None
+        m = (3 * a[0] ** 2 - 3) * pow(2 * a[1], -1, p) if a == b else (b[1] - a[1]) * pow(b[0] - a[0], -1, p)
+        x = (m * m - a[0] - b[0]) % p; return x, (m * (a[0] - x) - a[1]) % p
+    def times(k, a):
+        out = None
+        while k: out = add(out, a) if k & 1 else out; a = add(a, a); k >>= 1
+        return out
+    token, key = header.removeprefix("vapid t=").split(", k="); text, _, mac = token.rpartition(".")
+    mac, key = unb64(mac), unb64(key); number = lambda b: int.from_bytes(b, "big")
+    if len(mac) != 64 or len(key) != 65: return False
+    r, w = number(mac[:32]), pow(number(mac[32:]), -1, n); z = number(hashlib.sha256(text.encode()).digest())
+    at = add(times(z * w % n, g), times(r * w % n, (number(key[1:33]), number(key[33:])))); return at is not None and at[0] % n == r
 
 
 class Reading(unittest.TestCase):

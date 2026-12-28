@@ -9,8 +9,9 @@ pingthrough sends those codes from your own phone to your own server, so your ag
 - **One command for agents:** `pingthrough code github`. It is also an [MCP](https://modelcontextprotocol.io) server and a skill.
 - **Works with the phone locked.** In our tests, real codes went from a locked iPhone to the server in 3 to 5 seconds.
 - **Authenticator codes too.** Copy the accounts you choose from Google Authenticator, once. Then `pingthrough auth figma` makes the code on the server, with no phone and no 30-second race.
+- **Asks you, too.** `pingthrough ask "Pay 500 rupees to Airtel?"` shows the question on your phone and waits for your Yes or No.
 - **Holds back money and identity.** Bank, card, tax and ID messages are dropped on arrival, and such authenticator accounts are not copied. You type those codes yourself.
-- **Remembers almost nothing.** A texted code lives in memory for five minutes and works once. No message is written to disk or to a log.
+- **Remembers almost nothing.** A texted code lives in memory for five minutes and works once. No message or question is written to disk or to a log.
 - **Small enough to read.** The server is one Python file with no dependencies.
 
 ## Install
@@ -60,6 +61,30 @@ pingthrough devices                  # list phones
 pingthrough remove iphone            # cut one off at once
 ```
 
+### Questions for you
+
+Some steps need your own yes: a payment, a tax return, a signature. Your agent asks, your phone shows the question, also when it is locked, and the command returns what you tapped.
+
+```sh
+pingthrough ask "Pay 500 rupees to Airtel for the January bill?" && ./pay-the-bill
+pingthrough ask "Which flight?" --choices "6E 204, 07:10" "AI 540, 09:30"
+pingthrough tell "The return is filed"           # a notice, nothing to answer
+```
+
+| Printed | Exit code | |
+|---|---|---|
+| `yes` | 0 | you tapped Yes on this very question, in time |
+| | 1 | an error, or the server stopped: nobody said yes |
+| `no` | 2 | No, or "None of these" |
+| `no answer` | 3 | the time was up (5 minutes, or `--wait SECONDS` up to an hour) |
+| the choice | 4 | with `--choices`. This is never 0, and a choice cannot start with yes or no |
+
+`--from NAME` says who asks. `--json` prints `{"answer": "yes"}`, or `{"answer": "choice", "choice": "AI 540, 09:30"}`.
+
+To turn it on, open your phone link again (`pingthrough add` prints it once, so make a new one if it is gone) and choose **Also let agents ask you things**. On an iPhone you add that page to the Home Screen first, because iOS sends notifications only to web apps that are there. It needs iOS 16.4 and no app from a store. On Android it works in Chrome.
+
+Apple or Google carry the notification, but it is empty: your phone gets the text from your own server. If it cannot, it shows "An agent needs you". The text can show on your lock screen, like any notification. The server needs the `openssl` command for this.
+
 ### Authenticator codes
 
 ```sh
@@ -89,7 +114,8 @@ A code is a key to an account, so know what this does.
 
 - **Your agent gets real power.** Anything that runs as your user on the server can read a code while it waits. Do not run this on a machine you share.
 - **Authenticator keys are stored on the server.** Making the codes there needs the keys there, in a file that only your user can read. Your second lock is then only as safe as that server. Copy only accounts you accept that for, and keep your main email out.
-- **Phones can only put messages in.** Reading uses a separate local socket that only your user can open. A leaked phone link lets someone send you a fake code. It does not let them read one.
+- **Phones put messages in and answer questions.** Reading and asking use a separate local socket that only your user can open. A leaked phone link lets someone send you a fake code, see your agents' questions, and answer them. It does not let them read a code. Run `pingthrough remove` if a link leaks.
+- **A question stops a careful agent, not a malicious one.** An agent that follows its rules cannot take silence, a timeout or an error for a yes. But a bad program that runs as your user can skip the question, or add its own phone link and answer itself.
 - **The money filter is a word list.** It covers many banks and payment apps, and holds back when it is not sure. It cannot know them all. Add your bank with `pingthrough hold`.
 - **On iPhone the filter runs on your server.** Shortcuts sends every text there, and the server drops what it must not keep. The Android app filters on the phone first.
 - **Notifications are written by strangers.** With `keep all`, a message can try to give your agent orders. The tools mark this text as untrusted, but treat it as a real risk.

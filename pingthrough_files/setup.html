@@ -57,6 +57,11 @@ code{font:15px ui-monospace,monospace;background:var(--panel);border:1px solid v
       <div data-byhand hidden><ul><li>Make a second shortcut the same way, with the trigger <strong>Notification</strong>. Pick the apps.</li>
       <li>Use the keys <code>app</code>, <code>sender</code> and <code>text</code> with the notification’s <strong>App</strong>, <strong>Title</strong> and <strong>Body</strong>.</li>
       <li>Turn on the same switches as in step 3.</li></ul></div></details>
+    <details><summary>Also let agents ask you things</summary>
+      <p class="soft">Some steps need your own yes, like a payment. An agent asks, this phone shows the question, also when it is locked, and you tap Yes or No.</p>
+      <ul><li>Open the page below in Safari.</li><li>Tap <strong>Share</strong>. If you do not see it, tap <strong>•••</strong> first.</li><li>Choose <strong>Add to Home Screen</strong> and leave <strong>Open as Web App</strong> on.</li>
+      <li>Open <strong>Pingthrough</strong> from the Home Screen and tap <strong>Turn on notifications</strong>.</li></ul>
+      <a class="button quiet" data-ask>Open the page</a></details>
   </section>
 
   <section id="android" hidden>
@@ -67,6 +72,9 @@ code{font:15px ui-monospace,monospace;background:var(--panel);border:1px solid v
       <li><h2>Try it</h2><p class="soft">Tap <strong>Send a test</strong> in the app. The bar below shows what arrived.</p></li>
     </ol>
     <details><summary>The app will not open the link</summary><p class="soft">Copy the link and paste it in the app.</p><button class="button quiet" data-copy>Copy link</button></details>
+    <details><summary>Also let agents ask you things</summary>
+      <p class="soft">Some steps need your own yes, like a payment. An agent asks, this phone shows the question, also when it is locked, and you tap Yes or No. Open the page in Chrome and tap <strong>Turn on notifications</strong>.</p>
+      <a class="button quiet" data-ask>Open the page</a></details>
   </section>
 
   <section id="other" hidden>
@@ -83,6 +91,7 @@ code{font:15px ui-monospace,monospace;background:var(--panel);border:1px solid v
 const token = location.hash.slice(1), link = `${location.origin}/p/${token}`, $ = id => document.getElementById(id)
 const ua = navigator.userAgent, phone = /iPhone|iPad/.test(ua) ? "iphone" : /Android/.test(ua) ? "android" : "other"
 $("host").textContent = location.host; $(phone).hidden = false
+document.querySelectorAll("[data-ask]").forEach(a => a.href = `/y/${token}/`)
 $("pair").href = `pingthrough://pair?url=${encodeURIComponent(link)}`
 document.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
   const label = b.textContent

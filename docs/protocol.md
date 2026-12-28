@@ -39,6 +39,43 @@ Answer, always JSON:
 
 `keep` is `codes` or `all`. A sender should send only messages with a code when it is `codes`.
 
+## Questions
+
+The page `https://HOST/y/TOKEN/` does this. An app can do the same with these three requests.
+
+    GET https://HOST/p/TOKEN/now
+
+    {"device": "iphone", "key": "<VAPID public key, or empty>",
+     "questions": [{"id": "wdIL...", "text": "Pay 500 rupees?", "from": "Claude", "choices": [], "wait": 300, "seconds_ago": 4.1, "seconds_left": 295.9}],
+     "recent": [{"id": "r1Ww...", "text": "Which flight?", "from": "Claude", "answer": "choice", "choice": "AI 540, 09:30", "by": "iphone", "seconds_ago": 60.2}]}
+
+`questions` are open, oldest first. `recent` holds the last 20 that ended, and notices, which have `answer: null`. All of it is in memory only.
+`answer` is `yes`, `no`, `choice` or `no answer`. The text is plain text, up to 500 characters.
+
+    POST https://HOST/p/TOKEN/answer
+    Content-Type: application/json
+
+    {"id": "wdIL...", "answer": "yes"}
+
+A question without `choices` takes `yes` or `no`. One with `choices` takes `{"answer": "choice", "choice": "<the exact text>"}`, or `no` for none of these.
+The first answer wins.
+
+| Status | Meaning |
+|---|---|
+| 200 | this was the answer, and the agent is still there to get it |
+| 409 | answered already, out of time, the agent has gone, or not an answer to this question |
+| 403 | wrong or removed link, not JSON, or sent by another site |
+
+    POST https://HOST/p/TOKEN/push
+    Content-Type: application/json
+
+    {"endpoint": "https://web.push.apple.com/..."}
+
+Turns on notifications for this phone. One address for each link, the newest wins. Only the push services of Apple, Google, Mozilla and Microsoft are accepted (400 for any other).
+The push that arrives has no content: ask `/now` for the question. A push service that answers 404 or 410 ends the subscription.
+
+A sender must show the question in full before it offers Yes, and tie the tap to the `id` that is on the screen.
+
 ## Pair the Android app
 
 The setup page opens this link:
