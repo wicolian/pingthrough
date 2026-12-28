@@ -2,8 +2,12 @@ import SwiftUI
 
 /// The colours of design/screens.css: sky by day, deep blue at night, grey while paused.
 struct Look: Equatable {
-    var dark = false, paused = false
+    var dark = false, paused = false, alarm = false
     var sky, ink, dim, sheet, sub, soft, quiet, main, onMain: Color
+
+    /// The only red screen. It is the same by day and at night.
+    static let alarm = Look(alarm: true, sky: Color(hex: 0xee4a2f), ink: Color(hex: 0x160503), dim: Color(hex: 0x2b0f0a), sheet: .white, sub: Color(hex: 0x5b6876), soft: Color(hex: 0xeef2f6),
+                            quiet: .white.opacity(0.3), main: Color(hex: 0x160503), onMain: .white)
 
     static func of(dark: Bool, paused: Bool = false) -> Look {
         let ink = Color(hex: 0x0b1a2b), yellow = Color(hex: 0xffc21a), black = Color(hex: 0x141414)
@@ -99,8 +103,11 @@ extension ButtonStyle where Self == Capsuled {
 
 /// Where the capsule is. The pictures are renders of one tube: see design/README.md.
 enum Tube: String {
-    case empty, on, top, out, paused
-    func image(dark: Bool) -> UIImage? { UIImage(named: (dark ? (self == .on ? "night" : "night-\(rawValue)") : rawValue) + ".jpg") }
+    case empty, on, top, out, paused, gate, many, `in`, peek, alarm
+    func image(dark: Bool) -> UIImage? {
+        let dark = dark && self != .alarm
+        return UIImage(named: (dark ? (self == .on ? "night" : "night-\(rawValue)") : rawValue) + ".jpg")
+    }
 }
 
 struct TubePicture: View {
@@ -110,11 +117,12 @@ struct TubePicture: View {
     var body: some View {
         ZStack {
             if let image = tube.image(dark: look.dark) {
-                Image(uiImage: image).resizable().aspectRatio(390 / 480, contentMode: .fit)
+                Image(uiImage: image).resizable().scaledToFill()
                     .id("\(tube.rawValue) \(look.dark)")
                     .transition(calm ? .opacity : .asymmetric(insertion: .opacity.combined(with: .scale(scale: tube == .out ? 0.82 : 1, anchor: .init(x: 0.4, y: 0.6))), removal: .opacity))
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
         .mask(LinearGradient(stops: [.init(color: .black, location: 0.78), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
         .accessibilityHidden(true)
     }
@@ -126,14 +134,16 @@ struct Page<Content: View>: View {
     /// How far the words may climb over the picture, as a part of the screen height.
     var top: CGFloat = 0.3
     var lift: CGFloat = 0
+    /// The question screen shows a taller part of the picture.
+    var tall = false
     @ViewBuilder let content: Content
     @Environment(\.look) private var look
 
     var body: some View {
         GeometryReader { geo in
-            let safe = geo.safeAreaInsets, screen = geo.size.height + safe.top + safe.bottom, high = geo.size.width * 480 / 390
+            let safe = geo.safeAreaInsets, screen = geo.size.height + safe.top + safe.bottom, high = geo.size.width * (tall ? 600 : 480) / 390
             // On a small phone the loop moves up, so that the words do not cover it.
-            let up = lift + min(max(0, high - screen * 0.57), 70)
+            let up = lift + min(max(0, high - screen * (tall ? 0.71 : 0.57)), 70)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     Color.clear.frame(height: max(0, screen * top - safe.top))
@@ -141,7 +151,7 @@ struct Page<Content: View>: View {
                     content
                 }
                 .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .leading)
-                .background(alignment: .top) { TubePicture(tube: tube).frame(width: geo.size.width).offset(y: -safe.top - up) }
+                .background(alignment: .top) { TubePicture(tube: tube).frame(width: geo.size.width, height: high).offset(y: -safe.top - up) }
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.hidden)
@@ -158,43 +168,89 @@ extension View {
 
 // MARK: Lists
 
-struct Tile: View {
-    let symbol: String
-    var kind = Kind.soft
-    enum Kind { case soft, message, yellow }
-    @Environment(\.look) private var look
-    var body: some View {
-        Group {
-            if symbol.count == 1 { Text(symbol).onest(19, 650) } else { Image(systemName: symbol).font(.system(size: 18, weight: .semibold)) }
-        }
-        .dynamicTypeSize(.large)
-        .foregroundStyle(kind == .message ? .white : kind == .yellow ? Color(hex: 0x141414) : look.ink)
-        .frame(width: 42, height: 42)
-        .background(kind == .message ? Color(hex: 0x2f7cf6) : kind == .yellow ? Color(hex: 0xffc21a) : look.soft, in: .rect(cornerRadius: 12, style: .continuous))
-        .accessibilityHidden(true)
+/// A company's own icon, never changed, or a plain symbol. Never an imitation of a brand: see design/logos/README.md.
+enum Icon: Equatable {
+    case logo(String), symbol(String, Paint = .soft), letter(String)
+    enum Paint { case soft, green, purple, black, yellow }
+
+    /// For the name of a sender. Only whole words count: "claude-code" is Claude, "claudette" is not.
+    static func of(_ name: String) -> Icon {
+        let words = Set(name.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init))
+        if let logo = ["claude", "github", "gmail"].first(where: words.contains) { return .logo(logo) }
+        for (symbol, paint, hints) in [("internaldrive", Paint.green, ["backup", "backups", "disk", "database", "db", "storage"]), ("bell", .purple, ["door", "doorbell", "bell", "home"]),
+                                       ("globe", .black, ["shop", "site", "web", "website", "uptime", "server", "status", "example"]), ("hammer", .green, ["build", "ci", "deploy", "tests"])]
+        where !words.isDisjoint(with: hints) { return .symbol(symbol, paint) }
+        return .symbol("bubble.left.and.text.bubble.right", .soft)
     }
+    static func account(_ name: String) -> Icon { if case .logo(let l) = of(name) { .logo(l) } else { .letter(String(name.prefix(1)).uppercased()) } }
 }
 
-struct Row: View {
-    let symbol: String
-    var kind = Tile.Kind.soft
+struct Tile: View {
+    let icon: Icon
+    var size: CGFloat = 42
+    @Environment(\.look) private var look
+    var body: some View {
+        ZStack {
+            switch icon {
+            case .logo(let name):
+                if let image = UIImage(named: name + ".png") { Image(uiImage: image).resizable().overlay { shape.strokeBorder(.black.opacity(0.07), lineWidth: 1) } }
+            case .symbol(let name, let paint): Image(systemName: name).font(.system(size: size * 0.44, weight: .semibold)).foregroundStyle(front(paint)).frame(width: size, height: size).background(back(paint))
+            case .letter(let letter): Text(letter).onest(size * 0.45, 650).foregroundStyle(front(.yellow)).frame(width: size, height: size).background(back(.yellow))
+            }
+        }
+        .dynamicTypeSize(.large).frame(width: size, height: size).clipShape(shape).accessibilityHidden(true)
+    }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: size * 0.29, style: .continuous) }
+    private func back(_ paint: Icon.Paint) -> Color {
+        switch paint { case .soft: look.soft; case .green: Color(hex: 0x12875f); case .purple: Color(hex: 0x6b5be0); case .black: Color(hex: 0x160503); case .yellow: Color(hex: 0xffc21a) }
+    }
+    private func front(_ paint: Icon.Paint) -> Color { paint == .soft ? look.ink : paint == .yellow ? Color(hex: 0x141414) : .white }
+}
+
+struct Row<End: View>: View {
+    let icon: Icon
     let title: String, detail: String
-    var time: String?
-    var opens = false
+    @ViewBuilder let end: End
     @Environment(\.look) private var look
     var body: some View {
         HStack(spacing: 13) {
-            Tile(symbol: symbol, kind: kind)
+            Tile(icon: icon)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).onest(16.5, 600, tracking: -0.01).foregroundStyle(look.ink)
                 Text(detail).onest(14.5, 450).foregroundStyle(look.sub)
             }
-            .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-            if let time { Text(time).onest(14, 450).monospacedDigit().foregroundStyle(look.sub) }
-            if opens { Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(look.sub) }
+            .lineLimit(2).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+            end
         }
         .padding(.vertical, 10).frame(minHeight: 66).contentShape(.rect)
-        .accessibilityElement(children: .combine)
+    }
+}
+
+extension Row where End == RowEnd {
+    init(icon: Icon, title: String, detail: String, time: String? = nil, opens: Bool = false) { self.init(icon: icon, title: title, detail: detail) { RowEnd(time: time, opens: opens) } }
+}
+
+struct RowEnd: View {
+    let time: String?, opens: Bool
+    @Environment(\.look) private var look
+    var body: some View {
+        if let time { Text(time).onest(14, 450).monospacedDigit().foregroundStyle(look.sub) }
+        if opens { Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(look.sub).accessibilityHidden(true) }
+    }
+}
+
+/// Who speaks, above the big sentence.
+struct Who: View {
+    let icon: Icon, name: String
+    var time = ""
+    @Environment(\.look) private var look
+    var body: some View {
+        HStack(spacing: 10) {
+            Tile(icon: icon, size: 32)
+            Text(name).onest(16, 600)
+            Spacer(minLength: 8)
+            Text(time).onest(15, 500).monospacedDigit().foregroundStyle(look.dim)
+        }.padding(.bottom, 12).accessibilityElement(children: .combine)
     }
 }
 

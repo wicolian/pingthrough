@@ -76,4 +76,9 @@ struct Parts: Equatable {
     var read: Int { open.reduce(0) { $0 + $1.read.count } }
     var expected: Int { open.reduce(0) { $0 + $1.parts } }
     var missing: Int { expected - read }
+    /// "code 3", or "codes 2 and 3"
+    var names: String {
+        let left = open.flatMap { e in (0..<e.parts).filter { !e.read.contains($0) } }.map { $0 + 1 }.sorted()
+        return (left.count == 1 ? "code " : "codes ") + left.map(String.init).formatted(.list(type: .and).locale(Locale(identifier: "en")))
+    }
 }

@@ -22,9 +22,11 @@ struct Server {
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? { nil }
     }
 
-    private func call<Answer: Decodable>(_ path: String = "", _ body: (any Encodable)? = nil) async throws -> Answer {
+    func address(_ path: String) -> URL { path.isEmpty ? link.url : URL(string: link.url.absoluteString + "/" + path)! }
+
+    func call<Answer: Decodable>(_ path: String = "", _ body: (any Encodable)? = nil) async throws -> Answer {
         if paused() { throw Problem.paused }
-        var request = URLRequest(url: path.isEmpty ? link.url : link.url.appending(path: path))
+        var request = URLRequest(url: address(path))
         if let body {
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -81,7 +83,11 @@ struct Server {
     private struct Added: Decodable { let accounts: [String: String] }
     /// The name of each account, and what happened to it.
     func add(accounts uris: [String]) async throws -> [String: String] {
-        let added: Added = try await call("accounts", Accounts(uris: uris))
-        return added.accounts
+        var all: [String: String] = [:]
+        for start in stride(from: 0, to: uris.count, by: 50) {      // the server takes 50 at a time
+            let added: Added = try await call("accounts", Accounts(uris: Array(uris[start..<min(start + 50, uris.count)])))
+            all.merge(added.accounts) { $1 }
+        }
+        return all
     }
 }

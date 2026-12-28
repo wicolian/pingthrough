@@ -17,7 +17,7 @@ enum History {
     static func add(_ entry: Entry, _ defaults: UserDefaults = .standard) {
         defaults.set(try? JSONEncoder().encode(Array(([entry] + all(defaults)).prefix(20))), forKey: "history")
     }
-    static func clear() { for key in ["history", "read", "arrived"] { UserDefaults.standard.removeObject(forKey: key) } }
+    static func clear() { for key in ["history", "read", "arrived", "daytime"] { UserDefaults.standard.removeObject(forKey: key) } }
 }
 
 /// Every text from Shortcuts goes through here.

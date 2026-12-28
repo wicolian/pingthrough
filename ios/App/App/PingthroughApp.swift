@@ -25,6 +25,7 @@ struct Root: View {
                                 case .steps: StepsView()
                                 case .accounts: AccountsView(model: model)
                                 case .more: MoreView(model: model)
+                                case .topics: TopicsView(model: model)
                                 case .lockScreen: LockScreenView(model: model)
                                 }
                             }
@@ -36,7 +37,7 @@ struct Root: View {
             }
             .accessibilityHidden(model.card != nil || model.arrived != nil)
             if let code = model.arrived { ArrivedView(model: model, code: code).transition(.opacity).zIndex(1) }
-            if let card = model.card { QuestionView(model: model, card: card).id(card.id).transition(calm ? .opacity : .move(edge: .bottom).combined(with: .opacity)).zIndex(2) }
+            if let card = model.card { CardView(model: model, card: card).id(card.id).transition(calm ? .opacity : .move(edge: .bottom).combined(with: .opacity)).zIndex(2) }
         }
         .modifier(Dressed(paused: model.paused && model.offered == nil))
         .animation(.easeOut(duration: calm ? 0.2 : 0.45), value: model.card?.id)
@@ -46,5 +47,6 @@ struct Root: View {
         .onOpenURL { model.open($0.absoluteString) }
         .alert("This link does not work", isPresented: $model.badLink) { Button("OK") {} } message: { Text("Copy the whole link from your server and try again. It ends with a long secret.") }
         .task(id: "\(phase == .active) \(model.link?.host ?? "")") { if phase == .active { await model.watch() } }
+        .task(id: "\(phase == .active) \(model.hub) \(model.paused)") { if phase == .active { await model.listen() } }
     }
 }
