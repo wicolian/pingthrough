@@ -90,13 +90,23 @@ Apple or Google carry the notification, but it is empty: your phone gets the tex
 ### Authenticator codes
 
 ```sh
-pingthrough accounts add             # prints a link that works for 15 minutes: open it on the phone
+pingthrough accounts add             # shows a QR code that works for 15 minutes: point your phone at it
+pingthrough accounts add ~/shots     # or read screenshots right here: files, a folder, or drag them into the terminal
 pingthrough accounts                 # list what was copied
 pingthrough auth amazon 1234         # the code for that account, now
 pingthrough accounts remove figma    # forget one
 ```
 
 In Google Authenticator: menu, **Transfer accounts**, **Export accounts**, pick only what your agents need, and take a screenshot of the QR code. Then choose the screenshot on the page. The phone reads the QR code itself and the picture is not uploaded. Choose **Keep all exported accounts**, and delete the screenshot after.
+
+Are the screenshots on your computer? Drop them on the same page, or read them in the terminal. That needs a picture reader, which you add once. The server still runs without it.
+
+```sh
+uv tool install --force "pingthrough[pictures] @ git+https://github.com/wicolian/pingthrough"
+pingthrough accounts add export-1.png export-2.png
+```
+
+It says how many accounts are in, what was held back, and whether a part of a big export is missing. Then it offers to delete the pictures, and does that only if you type `yes`. Another tool can pipe the text of the codes to `pingthrough accounts add -`. Never put that text in the command itself: other programs can see it, and it stays in your shell history. Agents have no tool for any of this.
 
 This also ends most "tap yes on your phone" prompts at Google: choose **Try another way** there and use the authenticator code.
 
@@ -142,4 +152,4 @@ shortcuts sign --mode anyone --input "unsigned/Pingthrough codes.shortcut" --out
 
 ## Work on it
 
-`python3 tests/test_pingthrough.py` starts a real server and talks to it the way a phone and an agent do. MIT licence. The QR reader is [jsQR](https://github.com/cozmo/jsQR) (Apache-2.0).
+`python3 tests/test_pingthrough.py` starts a real server and talks to it the way a phone and an agent do. `uv run --no-project --with zxing-cpp --with pillow python tests/test_pingthrough.py` also runs the tests that read pictures. MIT licence. The QR reader is [jsQR](https://github.com/cozmo/jsQR) (Apache-2.0). The typeface is Onest (SIL Open Font License). The app icons belong to their owners: [more](pingthrough_files/look/LICENSES.txt).

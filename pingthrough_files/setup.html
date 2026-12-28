@@ -1,123 +1,136 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#a6d9ee" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#203e74" media="(prefers-color-scheme:dark)">
 <title>Connect this phone</title>
+<link rel="icon" href="/y/icon-180.png">
+<link rel="preload" href="/look/onest.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/look/look.css">
 <style>
-:root{color-scheme:light dark;--bg:#fff;--ink:#16181d;--soft:#5b6270;--line:#dfe2e8;--panel:#f5f6f8;--go:#0b57d0;--on-go:#fff;--good:#0f6b3c;--bad:#a82a1e}
-@media(prefers-color-scheme:dark){:root{--bg:#131519;--ink:#eceef2;--soft:#a3aab8;--line:#2c313a;--panel:#1b1e24;--go:#8ab4ff;--on-go:#0b1a33;--good:#6fd39b;--bad:#ff9b8f}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,sans-serif;-webkit-text-size-adjust:100%}
-main{max-width:34rem;margin:0 auto;padding:28px 20px calc(120px + env(safe-area-inset-bottom))}
-h1{font-size:28px;line-height:1.2;letter-spacing:-.02em;margin:0 0 6px}
-h2{font-size:18px;margin:0 0 4px}
-p{margin:0 0 12px}.soft{color:var(--soft)}
-ol.steps{list-style:none;margin:28px 0 0;padding:0;counter-reset:s}
-ol.steps>li{counter-increment:s;position:relative;padding:0 0 28px 44px}
-ol.steps>li::before{content:counter(s);position:absolute;left:0;top:-1px;width:28px;height:28px;border-radius:50%;border:1.5px solid var(--line);display:grid;place-items:center;font-size:15px;font-weight:600}
-ol.steps>li:not(:last-child)::after{content:"";position:absolute;left:14px;top:34px;bottom:6px;width:1.5px;background:var(--line)}
-ul{list-style:disc;margin:0 0 12px;padding-left:20px}li li,ul>li{margin:4px 0}
-.button{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;border:0;border-radius:12px;font:600 17px/1.2 inherit;font-family:inherit;font-size:17px;font-weight:600;background:var(--go);color:var(--on-go);text-decoration:none;cursor:pointer;touch-action:manipulation}
-.button.quiet{background:var(--panel);color:var(--ink);border:1px solid var(--line)}
-.button:active{opacity:.8}.button:focus-visible,summary:focus-visible{outline:3px solid var(--go);outline-offset:3px}
-details{border-top:1px solid var(--line);padding:14px 0}summary{cursor:pointer;font-weight:600;min-height:28px}details>:not(summary){margin-top:10px}
-#live{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:14px 20px calc(14px + env(safe-area-inset-bottom))}
-#live div{max-width:34rem;margin:0 auto;font-weight:600}#live small{display:block;font-weight:400;font-size:15px;color:var(--soft)}
-#live.good strong{color:var(--good)}#live.bad strong{color:var(--bad)}strong{font-weight:600}
-code{font:15px ui-monospace,monospace;background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:1px 5px}
-[hidden]{display:none!important}
+.top{position:absolute;z-index:2;left:max(12px,env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));height:48px;display:flex;align-items:center}
+.top .dots{position:static;margin:0 0 0 14px}.back{width:44px;height:48px;border:0;background:none;color:var(--ink);display:grid;place-items:center;cursor:pointer;touch-action:manipulation}.back:active{opacity:.55}.back:not([hidden])+.dots{margin-left:2px}
+.wait{display:flex;align-items:center;gap:12px;margin-top:24px;padding:17px 20px;border-radius:24px;background:var(--quiet);font-weight:600;font-size:16px;line-height:1.35}
+.wait::before{content:"";flex:none;width:11px;height:11px;border-radius:6px;background:var(--yellow);box-shadow:0 0 0 1px #0b1a2b55;animation:beat 1.6s ease-in-out infinite}@keyframes beat{50%{transform:scale(1.35)}}
+.big h1{font-size:50px}@media(min-width:820px){.top{left:max(5vw,calc(50vw - 620px));top:22px}.top .dots{margin-left:0}.big h1{font-size:76px}.wait{max-width:400px}}
 </style>
+<div id="pic" data-name="empty" aria-hidden="true"><picture><source media="(prefers-color-scheme:dark)" srcset="/look/empty-night.webp"><img src="/look/empty.webp" alt=""></picture></div>
+<div class="top"><button class="back" id="back" aria-label="Back" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button><div class="dots" id="dots" aria-hidden="true"></div></div>
+<button class="gear" data-open="more" aria-label="More"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
 <main>
-  <h1>Connect this phone</h1>
-  <p class="soft">Sign-in codes sent to this phone will go to <strong id="host"></strong>, your own server.</p>
-
-  <section id="iphone" hidden>
-    <ol class="steps">
-      <li><h2>Copy your link</h2><p class="soft">It is a secret. Only this phone needs it.</p><button class="button" data-copy>Copy link</button></li>
-      <li data-ready><h2>Add the shortcut</h2><p class="soft">When it asks, paste the link.</p><a class="button" href="/ios/codes.shortcut">Add “Pingthrough codes”</a></li>
-      <li data-byhand hidden><h2>Make the shortcut</h2><p class="soft">It has one trigger and one step. This takes about two minutes.</p>
-        <ul><li>In Shortcuts tap <strong>+</strong>, then <strong>Edit</strong>, then <strong>Automation</strong>, and choose <strong>Message</strong>.</li>
-        <li>Set <strong>Message Contains</strong> to one space, so that every text starts it.</li>
-        <li>Add the action <strong>Get Contents of URL</strong> and paste your link as the URL.</li>
-        <li>Open the action’s arrow. Set <strong>Method</strong> to <strong>POST</strong> and <strong>Request Body</strong> to <strong>JSON</strong>.</li>
-        <li>Add a <strong>Text</strong> field with the key <code>text</code> and the value <strong>Shortcut Input</strong>.</li>
-        <li>Add another with the key <code>sender</code>. Its value is <strong>Shortcut Input</strong> too: tap it and choose <strong>Sender</strong>.</li></ul></li>
-      <li><h2>Turn it on</h2><p class="soft">iOS leaves a new trigger switched off.</p>
-        <ul><li>Open the shortcut and tap <strong>Edit</strong>.</li>
-        <li>Tap the arrow on the message trigger at the top.</li>
-        <li>Turn <strong>Automation</strong> on and <strong>Confirm Before Run</strong> off.</li>
-        <li>Tap <strong>ⓘ</strong>, then <strong>Privacy</strong>, and turn on <strong>Allow Running When Locked</strong>.</li></ul></li>
-      <li><h2>Try it</h2><p class="soft">Sign in to any site that texts you a code. The first time, iOS asks if the shortcut may contact your server: choose <strong>Always Allow</strong>. The bar below shows what arrived.</p></li>
-    </ol>
-    <details><summary>Also send app notifications (iOS 27)</summary>
-      <p class="soft">Your server keeps these only after you run <strong>pingthrough keep all</strong> on it. Codes from apps work either way.</p>
-      <div data-ready><ul><li>Copy the link again, then add the shortcut and paste it.</li><li>Tap <strong>Edit</strong>, then the arrow on the trigger, and pick the apps.</li><li>Turn on the same switches as in step 3.</li></ul>
-      <a class="button quiet" href="/ios/alerts.shortcut">Add “Pingthrough alerts”</a></div>
-      <div data-byhand hidden><ul><li>Make a second shortcut the same way, with the trigger <strong>Notification</strong>. Pick the apps.</li>
-      <li>Use the keys <code>app</code>, <code>sender</code> and <code>text</code> with the notification’s <strong>App</strong>, <strong>Title</strong> and <strong>Body</strong>.</li>
-      <li>Turn on the same switches as in step 3.</li></ul></div></details>
-    <details><summary>Also let agents ask you things</summary>
-      <p class="soft">Some steps need your own yes, like a payment. An agent asks, this phone shows the question, also when it is locked, and you tap Yes or No.</p>
-      <ul><li>Open the page below in Safari.</li><li>Tap <strong>Share</strong>. If you do not see it, tap <strong>•••</strong> first.</li><li>Choose <strong>Add to Home Screen</strong> and leave <strong>Open as Web App</strong> on.</li>
-      <li>Open <strong>Pingthrough</strong> from the Home Screen and tap <strong>Turn on notifications</strong>.</li></ul>
-      <a class="button quiet" data-ask>Open the page</a></details>
-  </section>
-
-  <section id="android" hidden>
-    <ol class="steps">
-      <li><h2>Install the app</h2><p class="soft">It is open source and comes from this project’s GitHub page, not from the Play Store.</p><a class="button quiet" href="https://github.com/wicolian/pingthrough/releases/latest" target="_blank" rel="noopener noreferrer">Get the Android app</a></li>
-      <li><h2>Connect it</h2><p class="soft">The app shows your server’s name and asks before it connects.</p><a class="button" id="pair">Open in the app</a></li>
-      <li><h2>Allow what it asks for</h2><p class="soft">The app lists each permission it still needs, with a button for each.</p></li>
-      <li><h2>Try it</h2><p class="soft">Tap <strong>Send a test</strong> in the app. The bar below shows what arrived.</p></li>
-    </ol>
-    <details><summary>The app will not open the link</summary><p class="soft">Copy the link and paste it in the app.</p><button class="button quiet" data-copy>Copy link</button></details>
-    <details><summary>Also let agents ask you things</summary>
-      <p class="soft">Some steps need your own yes, like a payment. An agent asks, this phone shows the question, also when it is locked, and you tap Yes or No. Open the page in Chrome and tap <strong>Turn on notifications</strong>.</p>
-      <a class="button quiet" data-ask>Open the page</a></details>
-  </section>
-
-  <section id="other" hidden>
-    <p>Open this page on the phone you want to connect.</p>
-    <button class="button" data-copy="page">Copy this page’s address</button>
-    <p class="soft" style="margin-top:12px">It holds a secret. Send it only to yourself.</p>
-  </section>
-
-  <details><summary>What is sent, and what is kept</summary>
-    <p class="soft">Each message goes from this phone to your server over an encrypted connection. Unless you chose to keep all, the server holds only sign-in codes, in memory, for five minutes and one use. Messages about money or identity are dropped on arrival. Nothing is written to disk.</p></details>
+  <!-- iPhone -->
+  <section class="screen" data-for="iphone" data-pic="empty" hidden><h1>Your codes, on your server.</h1>
+    <p>Sign-in codes sent to this phone will go to <b class="host"></b>. It starts with your link. It is a secret, and only this phone needs it.</p>
+    <button class="btn" data-copy data-go>Copy my link</button></section>
+  <section class="screen" data-for="iphone" data-pic="on" hidden>
+    <div data-ready hidden><h1>Add the shortcut.</h1><p>When it asks, paste the link.</p><a class="btn" href="/ios/codes.shortcut">Add “Pingthrough codes”</a></div>
+    <div data-byhand><h1>Make the shortcut.</h1><p>It has one trigger and one step. This takes about two minutes.</p><a class="btn" href="shortcuts://">Open Shortcuts</a></div>
+    <button class="txt" data-go>It is there, go on</button>
+    <ol class="sheet steps" data-byhand><li><span>In Shortcuts tap <b>+</b>, then <b>Edit</b>, then <b>Automation</b>, and choose <b>Message</b>.</span></li>
+      <li><span>Set <b>Message Contains</b> to one space, so that every text starts it.</span></li>
+      <li><span>Add the action <b>Get Contents of URL</b> and paste your link as the URL.</span></li>
+      <li><span>Open the action’s arrow. Set <b>Method</b> to <b>POST</b> and <b>Request Body</b> to <b>JSON</b>.</span></li>
+      <li><span>Add a <b>Text</b> field with the key <code>text</code> and the value <b>Shortcut Input</b>.</span></li>
+      <li><span>Add another with the key <code>sender</code>. Its value is <b>Shortcut Input</b> too: tap it and choose <b>Sender</b>.</span></li></ol></section>
+  <section class="screen" data-for="iphone" data-pic="gate" hidden><h1>Turn it on.</h1><p>iOS leaves a new trigger switched off.</p>
+    <button class="btn" data-go>It is on</button>
+    <ol class="sheet steps"><li><span>Open the shortcut and tap <b>Edit</b>.</span></li><li><span>Tap the arrow on the message trigger at the top.</span></li>
+      <li><span>Turn <b>Automation</b> on and <b>Confirm Before Run</b> off.</span></li><li><span>Tap <b>ⓘ</b>, then <b>Privacy</b>, and turn on <b>Allow Running When Locked</b>.</span></li></ol></section>
+  <section class="screen" data-for="iphone" data-pic="top" hidden><h1>Now get a code.</h1>
+    <p>Sign in to any site that texts you one. The first time, iOS asks if the shortcut may contact your server: choose <b>Always Allow</b>.</p><div class="wait" role="status"></div></section>
+  <!-- Android -->
+  <section class="screen" data-for="android" data-pic="empty" hidden><h1>Your codes, on your server.</h1>
+    <p>Sign-in codes sent to this phone will go to <b class="host"></b>. The app is open source and comes from this project’s GitHub page, not from the Play Store.</p>
+    <a class="btn" href="https://github.com/wicolian/pingthrough/releases/latest" target="_blank" rel="noopener noreferrer">Get the Android app</a><button class="txt" data-go>I have the app</button></section>
+  <section class="screen" data-for="android" data-pic="on" hidden><h1>Connect the app.</h1><p>It shows your server’s name and asks before it connects.</p>
+    <a class="btn" id="pair">Open in the app</a><button class="txt" data-open="more">It does not open</button></section>
+  <section class="screen" data-for="android" data-pic="top" hidden><h1>Now send a test.</h1>
+    <p>The app lists each permission it still needs, with a button for each. Allow them, then tap <b>Send a test</b> there.</p><div class="wait" role="status"></div></section>
+  <!-- a computer -->
+  <section class="screen" data-for="other" data-pic="empty" hidden><h1>Open this on your phone.</h1>
+    <p>Point the phone at the code in your terminal, or copy this page’s address. It holds a secret, so send it only to yourself.</p>
+    <button class="btn" data-copy="page">Copy this page’s address</button></section>
+  <!-- what is true now -->
+  <section class="screen" id="now" hidden><h1 id="state" tabindex="-1"></h1><p id="detail"></p>
+    <button class="cmd" id="cmd" hidden>pingthrough add phone<span>Copy</span></button>
+    <button class="btn" id="next" hidden></button><button class="txt" id="steps" hidden>Show the steps again</button></section>
 </main>
-<div id="live" role="status"><div><strong id="state">Checking the link…</strong><small id="detail"></small></div></div>
+<div class="vh" id="live" role="status"></div>
+<dialog id="more" aria-label="More"><div>
+  <details data-for="android" hidden><summary>The app will not open the link</summary><div><p>Copy the link and paste it in the app.</p><button class="btn quiet" data-copy>Copy my link</button></div></details>
+  <details id="ask" data-for="iphone" hidden><summary>Also let agents ask you things</summary><div>
+    <p>Some steps need your own yes, like a payment. An agent asks, this phone shows the question, also when it is locked, and you tap Yes or No.</p>
+    <ol class="steps"><li><span>Open the page below in Safari.</span></li><li><span>Tap <b>Share</b>. If you do not see it, tap <b>•••</b> first.</span></li><li><span>Choose <b>Add to Home Screen</b> and leave <b>Open as Web App</b> on.</span></li>
+      <li><span>Open <b>Pingthrough</b> from the Home Screen and tap <b>Turn on notifications</b>.</span></li></ol><a class="btn" data-ask>Open the page</a></div></details>
+  <details id="ask-android" data-for="android" hidden><summary>Also let agents ask you things</summary><div>
+    <p>Some steps need your own yes, like a payment. An agent asks, this phone shows the question, also when it is locked, and you tap Yes or No. Open the page in Chrome and tap <b>Turn on notifications</b>.</p><a class="btn" data-ask>Open the page</a></div></details>
+  <details data-for="iphone" hidden><summary>Also send app notifications (iOS 27)</summary><div>
+    <p>Your server keeps these only after you run <b>pingthrough keep all</b> on it. Codes from apps work either way.</p>
+    <div data-ready hidden><ol class="steps"><li><span>Copy the link again, then add the shortcut and paste it.</span></li><li><span>Tap <b>Edit</b>, then the arrow on the trigger, and pick the apps.</span></li><li><span>Turn on the same switches as for the first one.</span></li></ol>
+      <button class="txt" data-copy>Copy my link</button><a class="btn quiet" href="/ios/alerts.shortcut">Add “Pingthrough alerts”</a></div>
+    <ol class="steps" data-byhand><li><span>Make a second shortcut the same way, with the trigger <b>Notification</b>. Pick the apps.</span></li>
+      <li><span>Use the keys <code>app</code>, <code>sender</code> and <code>text</code> with the notification’s <b>App</b>, <b>Title</b> and <b>Body</b>.</span></li><li><span>Turn on the same switches as for the first one.</span></li></ol></div></details>
+  <details><summary>What is sent, and what is kept</summary><div><p>Each message goes from your phone to your server over an encrypted connection. Unless you chose to keep all, the server holds only sign-in codes, in memory, for five minutes and one use. Messages about money or identity are dropped on arrival. Nothing is written to disk.</p></div></details>
+  <button class="btn quiet" data-close>Close</button></div></dialog>
+<script src="/look/look.js"></script>
 <script>
-const token = location.hash.slice(1), link = `${location.origin}/p/${token}`, $ = id => document.getElementById(id)
-const ua = navigator.userAgent, phone = /iPhone|iPad/.test(ua) ? "iphone" : /Android/.test(ua) ? "android" : "other"
-$("host").textContent = location.host; $(phone).hidden = false
+const token = location.hash.slice(1), link = `${location.origin}/p/${token}`, ua = navigator.userAgent
+const phone = /iPhone|iPad/.test(ua) || /Mac/.test(ua) && navigator.maxTouchPoints > 1 ? "iphone" : /Android/.test(ua) ? "android" : "other"
+const steps = [...document.querySelectorAll(`section[data-for=${phone}]`)]
+let step = Math.min(Number(sessionStorage.getItem("step")) || 0, steps.length - 1), mode = "", asked = false, last = null
+document.querySelectorAll(".host").forEach(e => e.textContent = location.host)
+document.querySelectorAll(`details[data-for=${phone}]`).forEach(e => e.hidden = false)
 document.querySelectorAll("[data-ask]").forEach(a => a.href = `/y/${token}/`)
+$("dots").replaceChildren(...steps.length > 1 ? steps.map(() => document.createElement("s")) : [])
+
+function go(to, focus = true) {       // one step on the screen. The page may be loaded again when you come back from another app, so it remembers
+  step = to; sessionStorage.setItem("step", to); mode = "steps"
+  $("now").hidden = true; steps.forEach((s, i) => s.hidden = i !== to); [...$("dots").children].forEach((s, i) => s.className = i <= to ? "f" : ""); $("dots").hidden = false; $("back").hidden = !to
+  show(steps[to].dataset.pic); if (steps[to].querySelector(".wait")) ready()
+  scrollTo(0, 0); if (focus) { const h = steps[to].querySelector("h1"); h.tabIndex = -1; h.focus({ preventScroll: true }) }
+}
+document.querySelectorAll("section [data-go]").forEach(b => b.addEventListener("click", async () => {
+  if ("copy" in b.dataset) { await copy(b, link); await new Promise(r => setTimeout(r, 700)) } go(step + 1) }))
+document.querySelectorAll("[data-copy]").forEach(b => { if (!("go" in b.dataset)) b.onclick = () => copy(b, b.dataset.copy ? location.href : link) })
+$("back").onclick = () => go(step - 1)
 $("pair").href = `pingthrough://pair?url=${encodeURIComponent(link)}`
-document.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
-  const label = b.textContent
-  try { await navigator.clipboard.writeText(b.dataset.copy ? location.href : link); b.textContent = "Copied" }
-  catch { prompt("Copy this:", b.dataset.copy ? location.href : link) }
-  setTimeout(() => b.textContent = label, 1800)
-})
+$("pair").addEventListener("click", () => setTimeout(() => go(2), 1500))
+$("steps").onclick = () => { asked = true; go(0) }
+$("cmd").onclick = () => copy($("cmd"), "pingthrough add phone")
 if (phone === "iphone") fetch("/ios/codes.shortcut", { method: "HEAD" }).then(r => {
   document.querySelectorAll("[data-ready]").forEach(e => e.hidden = !r.ok); document.querySelectorAll("[data-byhand]").forEach(e => e.hidden = r.ok)
 }).catch(() => {})
-const say = (kind, state, detail = "") => { $("live").className = kind; $("state").textContent = state; $("detail").textContent = detail }
-const words = { kept: ["good", "It works", "A message arrived and your agents can read it."],
-  duplicate: ["good", "It works", "The same code arrived twice, so one was dropped."],
-  "held-back": ["good", "It works", "A message about money or identity arrived and was dropped, as it should be."],
-  "no-code": ["good", "Messages arrive", "The last one had no sign-in code, so it was dropped."],
-  empty: ["bad", "An empty message arrived", "The Play button in Shortcuts sends nothing. Let a real message start it."] }
+
+function now(kind, picture, state, detail, { cmd = false, again = false, big = false } = {}) {
+  $("detail").textContent = detail; if (mode === kind) return
+  const fresh = mode === "steps"; mode = kind; $("state").textContent = state; $("live").textContent = `${state} ${detail}`
+  steps.forEach(s => s.hidden = true); $("now").hidden = false; $("now").classList.toggle("big", big); $("dots").hidden = $("back").hidden = true; $("cmd").hidden = !cmd
+  $("steps").hidden = !again; $("next").hidden = !big || phone === "other"; $("next").textContent = "Also let agents ask you things"
+  picture === "out" && fresh ? run("out") : show(picture)
+}
+$("next").onclick = () => { $("more").showModal(); const d = $(phone === "android" ? "ask-android" : "ask"); d.open = true; d.scrollIntoView({ block: "start" }) }
+
+const words = { kept: ["It got through.", "A message from this phone arrived, and your agents can read it."],
+  duplicate: ["It got through.", "The same code arrived twice, so one was dropped."],
+  "held-back": ["It works, and it dropped that one.", "A message about money or identity arrived and was dropped, as it should be."],
+  "no-code": ["Messages get through.", "The last one had no sign-in code, so it was dropped."] }
 async function check() {
-  if (!token) return say("bad", "This page needs its full link", "Run pingthrough add on your server and open the link it shows.")
+  if (!token) return now("bad", "paused", "This page needs its full link.", "Run this on your server and open the link it shows.", { cmd: true })
   try {
     const r = await fetch(link, { cache: "no-store" }), d = await r.json()
-    if (r.status === 403) return say("bad", "This link was removed", "Run pingthrough add on your server for a new one.")
-    if (!d.last) say("", `Connected as ${d.device}`, "Waiting for the first message.")
-    else { const [k, s, t] = words[d.last.result] || ["", "A message arrived", ""]; say(k, s, `${t} ${d.last.seconds_ago < 90 ? d.last.seconds_ago + " seconds" : Math.round(d.last.seconds_ago / 60) + " minutes"} ago.`) }
-  } catch { say("bad", "Cannot reach your server", "If you use Tailscale, turn it on on this phone.") }
+    if (r.status === 403) return now("bad", "paused", "This link was removed.", "Run this on your server for a new one.", { cmd: true })
+    const ago = d.last && (d.last.seconds_ago < 90 ? `${d.last.seconds_ago} seconds ago.` : `${Math.round(d.last.seconds_ago / 60)} minutes ago.`)
+    const newer = d.last && (!last || d.last.seconds_ago < last.seconds_ago); last = d.last; if (newer) asked = false
+    document.querySelectorAll(".wait").forEach(w => { const t = `Connected as ${d.device}. Waiting for ${d.last ? "a new" : "the first"} message.`; if (w.textContent !== t) w.textContent = t })
+    if (!d.last || asked) { if (mode !== "steps") go(step, false) }
+    else if (d.last.result === "empty") now("empty", "empty", "An empty message arrived.", `The Play button in Shortcuts sends nothing. Let a real message start it. ${ago}`, { again: true })
+    else { const [s, t] = words[d.last.result] || ["A message arrived.", ""]; now(d.last.result, "out", s, `${t} ${ago}`, { again: true, big: true }) }
+  } catch { now("lost", "paused", "Cannot reach your server.", "If you use Tailscale, turn it on on this device. This page keeps trying.") }
   setTimeout(check, 2500)
 }
+if (token) go(step, false)
 check()
 </script>
 </html>
