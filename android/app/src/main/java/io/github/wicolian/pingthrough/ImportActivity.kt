@@ -165,7 +165,8 @@ class ImportActivity : Activity() {
         val added = work.results.values.count { it == "added" }
         val missing = work.expected() - work.got()
         val again = getString(R.string.import_in_text, name)
-        val count = work.pictures.size
+        // The same picture can come twice, shared from the photo app and picked here. It is one to delete.
+        val count = work.pictures.distinctBy { mediaUri(it) ?: it }.size
         val list = { sheet: ViewGroup -> for ((account, result) in work.results) accountRow(sheet, account, result) }
         // First the rest of the export, then the pictures: they are still needed if one has to be read again.
         if (missing > 0) return Page(
@@ -177,6 +178,7 @@ class ImportActivity : Activity() {
             other = Act(getString(R.string.done)) { work.enough = true; draw() },
             extra = if (count > 0) Act(getString(R.string.use_camera)) { scan() } else null,
             sheet = list,
+            lowSheet = true,
         )
         val canDelete = Build.VERSION.SDK_INT >= 30 && count > 0 && work.pictures.all { mediaUri(it) != null }
         val pictures = when {
@@ -196,6 +198,7 @@ class ImportActivity : Activity() {
             main = if (offer) Act(resources.getQuantityString(R.plurals.import_delete, count, count)) { delete() } else Act(getString(R.string.done)) { finish() },
             other = if (offer) Act(resources.getQuantityString(R.plurals.import_keep, count)) { finish() } else null,
             sheet = list,
+            lowSheet = true,
         )
     }
 

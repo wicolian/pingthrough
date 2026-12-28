@@ -22,7 +22,7 @@ import kotlin.math.min
 
 /**
  * Where the capsule is in the tube. All sizes are for a picture that is 390 wide and 480 high, as in design/screens.css.
- * [lift] moves the picture up, [top] is where the important part begins, [bottom] is where the words may begin.
+ * [lift] moves the picture up, [top] is where the capsule or the ring begins that has to be seen, [bottom] is where the words may begin.
  */
 enum class Picture(val id: Int, val lift: Int, val top: Int, val bottom: Int = 365) {
     EMPTY(R.drawable.tube_empty, 0, 80),
@@ -31,7 +31,7 @@ enum class Picture(val id: Int, val lift: Int, val top: Int, val bottom: Int = 3
     LOW(R.drawable.move_17, 0, 200),
     START(R.drawable.move_02, 0, 180),
     OUT(R.drawable.tube_out, 0, 180, 400),
-    ON(R.drawable.tube_on, 34, 80),
+    ON(R.drawable.tube_on, 34, 175),
     PAUSED(R.drawable.tube_paused, 34, 80),
     MANY(R.drawable.tube_many, 0, 80),
     IN(R.drawable.tube_in, 0, 180, 380),
@@ -189,7 +189,7 @@ class Stage(context: Context, attributes: AttributeSet?) : LinearLayout(context,
             draw(now, y, blend)
         }
         val clear = sky and 0xFFFFFF
-        val start = end - 106 * unit
+        val start = end - (if (crowded) 44 else 106) * unit // with little room the capsule stays clear
         if (fogEnd != end || fogSky != sky) {
             fogEnd = end
             fogSky = sky

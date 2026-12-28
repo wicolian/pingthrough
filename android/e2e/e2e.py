@@ -534,6 +534,7 @@ def film(server):
             time.sleep(1.5); steps[1](); camera.wait(timeout=40)
             adb("pull", "/sdcard/film.mp4", f"{SHOTS}/film-{name}-{old}.mp4")
     record("test", (open_app, lambda: tap("Send a test")))
+    sh("settings put global heads_up_notifications_enabled 0")  # the text message itself would lie over the capsule
     record("code", (open_app, lambda: sms(f"{code()} is your GitHub code")))
     for name in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"): sh(f"settings put global {name} 0")
     day()

@@ -59,6 +59,8 @@ class Page(
     val sheet: ((ViewGroup) -> Unit)? = null,
     /** The sheet takes the room, not the picture. */
     val tallSheet: Boolean = false,
+    /** The page itself fills the screen, and the sheet only looks in from below. */
+    val lowSheet: Boolean = false,
 )
 
 fun View.show(visible: Boolean) {
@@ -160,7 +162,7 @@ fun Activity.show(page: Page) {
             (layoutParams as ViewGroup.MarginLayoutParams).run {
                 this.height = height
                 topMargin = -dp(page.hugeSize * 18 / 100)
-                bottomMargin = dp(18 - page.hugeSize * 14 / 100)
+                bottomMargin = dp(if (page.hugeSize > 100) -10 else 5)
             }
             setAutoSizeTextTypeUniformWithConfiguration(32, page.hugeSize, 1, TypedValue.COMPLEX_UNIT_DIP)
         }
@@ -220,7 +222,14 @@ fun Activity.show(page: Page) {
             weight = if (page.tallSheet) 0f else 1f
             height = if (page.tallSheet) dp(if (short) 80 else 130) else 0
         }
-        minimumHeight = dp(when { short -> 110; page.note != null || page.shots -> 190; else -> 150 })
+        minimumHeight = dp(
+            when {
+                short -> if (page.shots) 110 else 150
+                page.lowSheet -> if (page.huge != null) 310 else 290
+                page.note != null || page.shots -> 190
+                else -> 150
+            },
+        )
     }
     (sheet.layoutParams as LinearLayout.LayoutParams).weight = if (page.tallSheet) 1f else 0f
     sheet.minimumHeight = dp(if (page.tallSheet) 0 else 190)
@@ -261,7 +270,9 @@ fun Activity.row(
         if (button == null) return@run
         this.text = button.label
         if (loud) {
+            val (side, high) = paddingLeft to paddingTop // a new background brings its own padding
             setBackgroundResource(R.drawable.pill_yellow)
+            setPadding(side, high, side, high)
             setTextColor(getColor(R.color.on_yellow))
         }
         contentDescription = if (button.label.length < 8) "${button.label}: $title" else null
