@@ -35,8 +35,8 @@ private struct ShareScreen: View {
         Page(tube: tube, top: 0.3, lift: 96) {
             VStack(alignment: .leading, spacing: 0) {
                 AccountsWords(model: model, server: Phone.link?.name ?? "your server", after: model.here > 0 ? "Your agents can get these codes now. The screenshot holds your keys, so delete it." : nil)
-            }.words()
-            if model.state == .done { Sheet { AccountsList(model: model) }.padding(.top, 14).fixedSize(horizontal: false, vertical: true) }
+            }.words().arrives(model.state.stage)
+            if model.state == .done { Sheet { AccountsList(model: model) }.padding(.top, 14).fixedSize(horizontal: false, vertical: true).arrives(0) }
         }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 0) {
@@ -47,7 +47,6 @@ private struct ShareScreen: View {
             .padding(.horizontal, 24).padding(.vertical, 10)
             .background { ShareBar(sheet: model.state == .done) }
         }
-        .animation(.easeOut(duration: 0.4), value: model.state)
     }
 }
 

@@ -25,15 +25,16 @@ struct CardView: View {
         case .alarm: .alarm
         }
     }
+    private var asks: Bool { switch card.state { case .asking, .sending, .alarm: true; default: false } }
     private var tall: Bool { tube == .gate }
 
     var body: some View {
-        Page(tube: tube, top: text.0.count + text.1.count > 160 ? 0.2 : 0.36, lift: card.choices.isEmpty ? 0 : 50, tall: tall) {
+        Page(tube: tube, top: text.0.count + text.1.count > 160 ? 0.2 : 0.36, lift: card.choices.isEmpty ? 0 : 50, tall: tall, climbs: true) {
             VStack(alignment: .leading, spacing: 0) {
                 words
                 if let trouble = card.trouble { Label(trouble, systemImage: "exclamationmark.triangle.fill").onest(16, 600, height: 1.35).padding(.top, 14) }
             }
-            .padding(.horizontal, 24).padding(.bottom, 16)
+            .padding(.horizontal, 24).padding(.bottom, 16).arrives(asks ? 0 : 1)
             .background(alignment: .bottom) { GeometryReader { g in Color.clear.preference(key: End.self, value: g.frame(in: .global).maxY) } }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -44,7 +45,6 @@ struct CardView: View {
         .onPreferenceChange(End.self) { end = $0; seen() }
         .onPreferenceChange(Keys.self) { keys = $0; seen() }
         .environment(\.look, look).foregroundStyle(look.ink).tint(look.ink)
-        .animation(.easeOut(duration: 0.4), value: card.state)
         .sensoryFeedback(.success, trigger: card.state) { switch $1 { case .sent, .taken: true; default: false } }
         .task { try? await Task.sleep(for: .seconds(1)); ready = true }       // a tap that was meant for the screen before is no answer
         .task(id: alarm) { while alarm, !Task.isCancelled { AudioServicesPlayAlertSound(1005); try? await Task.sleep(for: .seconds(60)) } }

@@ -128,7 +128,8 @@ enum Tube: String {
 
     func image(dark: Bool) -> UIImage? {
         let night = dark && self != .alarm, name = self == .moving || self == .busy ? "on" : rawValue
-        return UIImage(named: "pictures/" + (night ? (name == "on" ? "night" : name + "-night") : name) + ".jpg")
+        if night, name == "on" { return UIImage(named: "on-night.jpg") }      // design/pictures/night.jpg has grain; this is the same view, rendered clean
+        return UIImage(named: "pictures/" + (night ? name + "-night" : name) + ".jpg")
     }
 
     static let time = 0.7
@@ -178,22 +179,26 @@ struct Page<Content: View>: View {
     var lift: CGFloat = 0
     /// The question screen shows a taller part of the picture.
     var tall = false
+    /// Words and picture move up together when that saves the person from scrolling.
+    var climbs = false
     @ViewBuilder let content: Content
     @Environment(\.look) private var look
+    @State private var words: CGFloat = 0
 
     var body: some View {
         GeometryReader { geo in
             let safe = geo.safeAreaInsets, screen = geo.size.height + safe.top + safe.bottom, high = geo.size.width * (tall ? 600 : 480) / 390
             // On a small phone the loop moves up, so that the words do not cover it.
-            let up = lift + min(max(0, high - screen * (tall ? 0.71 : 0.57)), 70)
+            let start = max(0, screen * top - safe.top), climb = !climbs || words == 0 ? 0 : min(max(0, start + words - geo.size.height), start * 0.6)      // enough room for a question without scrolling
+            let up = lift + min(max(0, high - screen * (tall ? 0.71 : 0.57)), 70) + climb
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Color.clear.frame(height: max(0, screen * top - safe.top))
+                    Color.clear.frame(height: start - climb)
                     Spacer(minLength: 0)
-                    content
+                    VStack(alignment: .leading, spacing: 0) { content }.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { words = $0 }
                 }
                 .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .leading)
-                .background(alignment: .top) { TubePicture(tube: tube).frame(width: geo.size.width, height: high).offset(y: -safe.top - up) }
+                .background(alignment: .top) { TubePicture(tube: tube).frame(width: geo.size.width, height: high).offset(y: -safe.top - up).animation(.easeOut(duration: 0.45), value: tube) }
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.hidden)
@@ -206,6 +211,19 @@ struct Page<Content: View>: View {
 extension View {
     /// The margins of the design: 24 at the sides, 42 to the edge of the glass.
     func words() -> some View { padding(.horizontal, 24).padding(.bottom, 8) }
+}
+
+/// New words fade in where the old ones were. The old ones go at once: two texts over each other cannot be read.
+private struct Arrives: ViewModifier {
+    @State private var here = false
+    @Environment(\.accessibilityReduceMotion) private var calm
+    func body(content: Content) -> some View {
+        content.opacity(here ? 1 : 0).offset(y: here || calm ? 0 : 14).onAppear { withAnimation(.easeOut(duration: 0.4)) { here = true } }
+    }
+}
+
+extension View {
+    func arrives(_ stage: some Hashable) -> some View { modifier(Arrives()).id(stage) }
 }
 
 // MARK: Lists

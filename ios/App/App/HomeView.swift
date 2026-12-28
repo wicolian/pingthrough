@@ -14,7 +14,7 @@ struct HomeView: View {
         Page(tube: tube, top: model.recent.count > 2 ? 0.42 : 0.5, lift: 34) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(headline).headline(34).contentTransition(.opacity)
-                if let help { Text(help).help() }
+                if let help { Rich(help).help() }
                 buttons.padding(.top, 18)
             }.padding(.horizontal, 24)
             Sheet { list }.padding(.top, 22)
@@ -38,7 +38,7 @@ struct HomeView: View {
     private var help: String? {
         if model.paused { return nil }
         switch model.reach {
-        case .removed: return "\(model.name) does not know this phone any more. Run pingthrough add on it for a new link."
+        case .removed: return "\(model.name) does not know this phone any more. Run **pingthrough add iphone** there for a new link."
         case .no: return "If you use Tailscale, check that it is on. This phone keeps trying."
         default: return nil
         }

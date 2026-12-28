@@ -3,7 +3,10 @@ import Observation
 
 /// From pictures to accounts on the server. The app and the Share sheet both use it.
 @MainActor @Observable final class Import {
-    enum State: Equatable { case ready, reading, sending(Int), done, stopped(Trouble) }
+    enum State: Equatable {
+        case ready, reading, sending(Int), done, stopped(Trouble)
+        var stage: Int { switch self { case .ready: 0; case .reading: 1; case .sending: 2; case .done: 3; case .stopped: 4 } }
+    }
     enum Trouble: Equatable { case noCode, notAccounts, paused, unreachable, removed, oldServer, noServer }
     struct Account: Identifiable, Equatable { let name: String; let result: String; var id: String { name } }
 

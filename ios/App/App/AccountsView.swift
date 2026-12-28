@@ -22,8 +22,6 @@ struct AccountsView: View {
         case .done: job.here > 0 ? .in : .empty
         }
     }
-    /// New words come in only when the old ones are gone.
-    private var stage: Int { switch job.state { case .ready: 0; case .reading: 1; case .sending: 2; case .done: 3; case .stopped: 4 } }
 
     /// What to do with the screenshots now. They hold the keys.
     private var after: String? {
@@ -57,8 +55,8 @@ struct AccountsView: View {
                     Text("Export in Google Authenticator, screenshot it, drop it here. The picture never leaves this phone.").help()
                 } else { AccountsWords(model: job, server: model.name, after: after) }
                 buttons.padding(.top, 24)
-            }.words().id(stage).transition(.asymmetric(insertion: .opacity, removal: .identity))
-            if job.state == .done { Sheet { AccountsList(model: job) }.padding(.top, 14) }
+            }.words().arrives(job.state.stage)
+            if job.state == .done { Sheet { AccountsList(model: job) }.padding(.top, 14).arrives(0) }
         }
         .overlay { if over { RoundedRectangle(cornerRadius: 40, style: .continuous).strokeBorder(look.main, lineWidth: 5).ignoresSafeArea().allowsHitTesting(false) } }
         .onDrop(of: [.image], isTargeted: $over) { providers in Task { await job.read(await providers.pictures()); note() }; return true }
@@ -71,7 +69,6 @@ struct AccountsView: View {
                 return code.parts > 1 && job.parts.missing != 1 ? .more("Read. Now show the next one.") : .finished
             }
         }
-        .animation(.easeOut(duration: 0.45), value: job.state)
         .animation(.easeOut(duration: 0.2), value: over)
         .sensoryFeedback(.success, trigger: job.here) { $1 > $0 }
     }

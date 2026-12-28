@@ -48,7 +48,7 @@ struct StepsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("One automation, one step.").headline(34)
+                Text("Set it up once.").headline(34)
                 Text("Bank, card, tax and ID messages go to your server too, and it drops them on arrival.").help()
                 VStack(alignment: .leading, spacing: 22) {
                     ForEach(Array(steps.enumerated()), id: \.offset) { number, step in
@@ -64,6 +64,6 @@ struct StepsView: View {
                 .padding(22).frame(maxWidth: .infinity, alignment: .leading).background(look.sheet, in: .rect(cornerRadius: 32, style: .continuous)).padding(.top, 24).padding(.horizontal, -8)
             }.padding(.horizontal, 24).padding(.bottom, 16)
         }
-        .safeAreaInset(edge: .bottom) { Button("Open Shortcuts") { openURL(URL(string: "shortcuts://")!) }.buttonStyle(.main).padding(.horizontal, 24).padding(.vertical, 8).background(look.sky.ignoresSafeArea()) }
+        .safeAreaInset(edge: .bottom) { Button("Open Shortcuts") { openURL(URL(string: "shortcuts://")!) }.buttonStyle(.main).padding(.horizontal, 24).padding(.vertical, 8).background { VStack(spacing: 0) { LinearGradient(colors: [look.sky.opacity(0), look.sky], startPoint: .top, endPoint: .bottom).frame(height: 24).offset(y: -24).padding(.bottom, -24); look.sky.ignoresSafeArea() } } }
     }
 }
