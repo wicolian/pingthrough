@@ -8,8 +8,9 @@ pingthrough sends those codes from your own phone to your own server, so your ag
 
 - **One command for agents:** `pingthrough code github`. It is also an [MCP](https://modelcontextprotocol.io) server and a skill.
 - **Works with the phone locked.** In our tests, real codes went from a locked iPhone to the server in 3 to 5 seconds.
-- **Holds back money and identity.** Bank, card, tax and ID messages are dropped on arrival. You type those yourself.
-- **Remembers almost nothing.** A code lives in memory for five minutes and works once. No message is written to disk or to a log.
+- **Authenticator codes too.** Copy the accounts you choose from Google Authenticator, once. Then `pingthrough auth figma` makes the code on the server, with no phone and no 30-second race.
+- **Holds back money and identity.** Bank, card, tax and ID messages are dropped on arrival, and such authenticator accounts are not copied. You type those codes yourself.
+- **Remembers almost nothing.** A texted code lives in memory for five minutes and works once. No message is written to disk or to a log.
 - **Small enough to read.** The server is one Python file with no dependencies.
 
 ## Install
@@ -59,6 +60,21 @@ pingthrough devices                  # list phones
 pingthrough remove iphone            # cut one off at once
 ```
 
+### Authenticator codes
+
+```sh
+pingthrough accounts add             # prints a link that works for 15 minutes: open it on the phone
+pingthrough accounts                 # list what was copied
+pingthrough auth amazon 1234         # the code for that account, now
+pingthrough accounts remove figma    # forget one
+```
+
+In Google Authenticator: menu, **Transfer accounts**, **Export accounts**, pick only what your agents need, and take a screenshot of the QR code. Then choose the screenshot on the page. The phone reads the QR code itself and the picture is not uploaded. Choose **Keep all exported accounts**, and delete the screenshot after.
+
+This also ends most "tap yes on your phone" prompts at Google: choose **Try another way** there and use the authenticator code.
+
+### Good to know
+
 The site name matters. If two codes arrive together, an agent that asks for `github` never gets the other one.
 
 Anything that can send HTTP can be a sender: [the protocol](docs/protocol.md) is one POST.
@@ -72,6 +88,7 @@ curl "$YOUR_LINK" --json '{"sender": "GitHub", "text": "771203 is your code"}'
 A code is a key to an account, so know what this does.
 
 - **Your agent gets real power.** Anything that runs as your user on the server can read a code while it waits. Do not run this on a machine you share.
+- **Authenticator keys are stored on the server.** Making the codes there needs the keys there, in a file that only your user can read. Your second lock is then only as safe as that server. Copy only accounts you accept that for, and keep your main email out.
 - **Phones can only put messages in.** Reading uses a separate local socket that only your user can open. A leaked phone link lets someone send you a fake code. It does not let them read one.
 - **The money filter is a word list.** It covers many banks and payment apps, and holds back when it is not sure. It cannot know them all. Add your bank with `pingthrough hold`.
 - **On iPhone the filter runs on your server.** Shortcuts sends every text there, and the server drops what it must not keep. The Android app filters on the phone first.
@@ -82,7 +99,7 @@ Only install this on a phone that is yours.
 
 ## What does not work
 
-- Authenticator apps, passkeys and "tap yes on your phone" prompts. Nothing is texted, so there is nothing to send.
+- Passkeys, and sites that accept only a tap on your phone. There is no code to send or make.
 - Notifications with hidden previews, and apps you locked with Face ID. iOS does not hand over their text.
 - A phone with no internet, or with Tailscale switched off.
 
@@ -97,4 +114,4 @@ shortcuts sign --mode anyone --input "unsigned/Pingthrough codes.shortcut" --out
 
 ## Work on it
 
-`python3 tests/test_pingthrough.py` starts a real server and talks to it the way a phone and an agent do. MIT licence.
+`python3 tests/test_pingthrough.py` starts a real server and talks to it the way a phone and an agent do. MIT licence. The QR reader is [jsQR](https://github.com/cozmo/jsQR) (Apache-2.0).

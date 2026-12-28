@@ -1,6 +1,6 @@
 ---
 name: pingthrough
-description: Get a sign-in code that a site just sent to the user's phone, or read the user's recent phone notifications. Use when a login asks for a texted code, or when the user asks what came in on their phone.
+description: Get a sign-in code that a site just sent to the user's phone, make an authenticator-app code, or read the user's recent phone notifications. Use when a login asks for a texted code or an authenticator code, or when the user asks what came in on their phone.
 ---
 
 # pingthrough
@@ -13,6 +13,10 @@ The user's own phone sends its messages to this machine. You read them here, so 
 3. Type the code into the site.
 
 If the server is another machine: `ssh HOST pingthrough code SITE 120`.
+
+The site asks for a code from an **authenticator app**: run `pingthrough auth figma`. `pingthrough accounts` lists the names.
+Two accounts match? Add a word: `pingthrough auth amazon 1234`. Google asks for a tap on the phone? Choose "Try another way",
+then the authenticator code.
 
 Notifications: `pingthrough inbox whatsapp mum --since 600`. This is empty unless the user ran `pingthrough keep all`.
 

@@ -32,6 +32,10 @@ PRIVATE = [
 ]
 
 
+# A Google Authenticator export with one account, from the public documentation of github.com/dim13/otpauth
+EXPORT = "otpauth-migration://offline?data=CjEKCkhlbGxvId6tvu8SGEV4YW1wbGU6YWxpY2VAZ29vZ2xlLmNvbRoHRXhhbXBsZTAC"
+
+
 class Server(unittest.TestCase):
     def setUp(self):
         self.home = tempfile.TemporaryDirectory(prefix="pt", dir="/tmp"); self.addCleanup(self.home.cleanup)
@@ -99,6 +103,24 @@ class Server(unittest.TestCase):
         self.assertEqual(self.http(f"/p/{self.token}", b"x" * 70000)[0], 413)
         self.assertEqual(self.http("/health"), (200, {"ok": True, "app": "pingthrough"}))
 
+    def test_authenticator_accounts_come_in_only_through_an_open_link_and_only_codes_go_out(self):
+        self.assertEqual(self.http(f"/a/{self.token}", {"uris": [EXPORT]})[0], 403)                    # a phone link cannot add accounts
+        key = self.run_cli("accounts", "add").stdout.split("/accounts#")[1].split()[0]
+        uris = [EXPORT, "otpauth://totp/AWS:me@1111?secret=GEZDGNBVGY3TQOJQ&issuer=AWS", "otpauth://totp/AWS:me@2222?secret=MZXW6YTBOI======&issuer=AWS",
+                "otpauth://totp/Zerodha:me?secret=MZXW6YTB", "otpauth://hotp/Old:me?secret=MZXW6YTB&counter=1"]
+        self.assertEqual(self.http(f"/a/{key}", {"uris": uris})[1]["accounts"], {"Example:alice@google.com": "added", "AWS: me@1111": "added",
+                         "AWS: me@2222": "added", "Zerodha: me": "held-back", "Old: me": "not supported"})
+        self.assertEqual(self.http(f"/a/{key}", {"uris": ["otpauth://totp/AWS:me@1111?secret=MZXW6YTBMZXW&issuer=AWS"]})[1]["accounts"],
+                         {"AWS: me@1111": "another one with this name is here"})
+        self.assertEqual(self.http(f"/a/{key}", {"uris": ["https://example.com"]})[0], 400)
+        self.assertEqual(oct(Path(self.home.name, "accounts.json").stat().st_mode & 0o777), "0o600")
+        self.assertRegex(self.run_cli("auth", "example").stdout, r"^\d{6}\n$")
+        two = self.run_cli("auth", "aws"); self.assertEqual((two.returncode, two.stdout), (1, "")); self.assertIn("me@2222", two.stderr)
+        self.assertEqual(self.run_cli("auth", "aws", "2222").returncode, 0)
+        config = json.loads(Path(self.home.name, "config.json").read_text()); config["adding"]["until"] = time.time() - 1
+        Path(self.home.name, "config.json").write_text(json.dumps(config))
+        self.assertEqual(self.http(f"/a/{key}", {"uris": [EXPORT]})[0], 403)                           # the link has ended
+
     def test_an_mcp_client_can_wait_for_a_code(self):
         self.phone("771206 is your GitHub code")
         calls = [{"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}, {"method": "notifications/initialized"},
@@ -116,6 +138,14 @@ class Reading(unittest.TestCase):
             with self.subTest(text): self.assertEqual((pt.find_code(text), bool(pt.PRIVATE.search(text))), (code, False))
         for text in PRIVATE:
             with self.subTest(text): self.assertTrue(pt.PRIVATE.search(text))
+
+
+    def test_authenticator_codes_match_the_standard(self):
+        seed = b"1234567890" * 7                                                                       # RFC 6238, appendix B
+        for size, algorithm, at, code in ((20, "sha1", 59, "94287082"), (20, "sha1", 20000000000, "65353130"), (32, "sha256", 59, "46119246"), (64, "sha512", 1111111109, "25091201")):
+            a = {"secret": pt.base64.b32encode(seed[:size]).decode(), "algorithm": algorithm, "digits": 8, "period": 30}
+            self.assertEqual(pt.totp(a, at), code)
+        self.assertEqual([a["secret"] for a in pt.read_uri(EXPORT)], ["JBSWY3DPEHPK3PXP"])
 
 
 if __name__ == "__main__": unittest.main()
