@@ -27,3 +27,4 @@ time{font-size:14px;color:var(--sub);font-variant-numeric:tabular-nums}
 .nav{position:absolute;bottom:9px;left:50%;width:120px;height:4.5px;margin-left:-60px;border-radius:3px;background:var(--ink);opacity:.8}
 .home .pic{top:-34px}
 .home h1{font-size:34px}
+.logo{overflow:hidden;box-shadow:0 0 0 1px #0b1a2b14}.logo img{width:100%;display:block}
