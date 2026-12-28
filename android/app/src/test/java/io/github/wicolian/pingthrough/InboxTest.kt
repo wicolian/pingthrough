@@ -4,10 +4,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.json.JSONObject
 import org.junit.Test
 
 class InboxTest {
-    private fun message(id: String, priority: Int = 3, sequence: String = "", event: String = "message", receipt: String = "") =
+    private fun message(id: String, priority: Int = 3, sequence: String = "", event: String = "message", receipt: Receipt? = null) =
         Message(id, event, 1000L + id.length, "build", "", id, priority, sequence = sequence, receipt = receipt)
 
     @Test fun nightIsNightOnThisPhone() {
@@ -44,11 +45,28 @@ class InboxTest {
         assertEquals(listOf(false, true), inbox.messages.map { it.read })
         inbox.take(message("y", sequence = "job", event = "delete"))
         assertEquals(listOf("bb"), ids())
-        val alarm = message("alarm", 5, receipt = "r")
+        val alarm = message("alarm", 5, receipt = Receipt("r"))
         assertTrue(inbox.take(alarm))
         assertTrue("an alarm that nobody took rings again", inbox.take(alarm))
         inbox.markRead("alarm")
         assertFalse("and is over when it is taken", inbox.take(alarm))
+    }
+
+    @Test fun anAlarmThatSomebodyTookIsQuietEverywhere() {
+        fun sent(receipt: String) = Message.of(JSONObject(
+            """{"id":"a","event":"message","time":1000,"topic":"shop","message":"Down","priority":5,"read":false,"receipt":$receipt}""",
+        ))!!
+        val open = """{"id":"r","acknowledged":false,"expired":false,"by":""}"""
+        val ends = listOf("""{"id":"r","acknowledged":true,"expired":false,"by":"Priya"}""", """{"id":"r","acknowledged":false,"expired":true,"by":""}""")
+        for (end in ends) {
+            val inbox = Inbox()
+            assertTrue(inbox.take(sent(open)))
+            assertTrue(inbox.messages.single().isAlarm(1010))
+            assertFalse("no ring for $end", inbox.take(sent(end)))
+            assertFalse(inbox.messages.single().isAlarm(1010))
+            assertFalse("an answer that was late does not open it again", inbox.take(sent(open)))
+            assertFalse(inbox.messages.single().isAlarm(1010))
+        }
     }
 
     @Test fun aLinkInAMessageStaysOutOfTheHomeNetwork() {

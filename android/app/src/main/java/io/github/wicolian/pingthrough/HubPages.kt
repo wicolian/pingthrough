@@ -66,6 +66,30 @@ fun Activity.alarmPage(message: Message, problem: String?, take: () -> Unit, qui
     other = Act(getString(R.string.alarm_quiet), run = quiet),
 )
 
+/** An alarm that was on the screen ended without this person: who has it, or that it is over. */
+fun Activity.closedPage(message: Message, done: () -> Unit) = Page(
+    picture = Picture.ON,
+    who = Who(senderIcon(message.topic), nameOf(this, message), DateUtils.formatDateTime(this, message.time * 1000, DateUtils.FORMAT_SHOW_TIME)),
+    title = ending(message).orEmpty(),
+    text = headline(message),
+    main = Act(getString(R.string.done), run = done),
+)
+
+/** What became of an alarm, or null while it is open or if it is an ordinary message. */
+fun Activity.ending(message: Message): String? {
+    val receipt = message.receipt?.takeIf { !it.open } ?: return null
+    return when {
+        Hub.isMine(message) -> getString(R.string.you_have_it)
+        receipt.by.isNotEmpty() -> getString(R.string.has_it, receipt.by)
+        receipt.acknowledged -> getString(R.string.somebody_has_it)
+        else -> getString(R.string.alarm_over)
+    }
+}
+
+/** The alarm of [before] as it is now, if somebody else ended it. */
+fun endedElsewhere(before: String?): Message? =
+    Hub.inbox.messages.find { it.id == before }?.takeIf { it.receipt?.open == false && !Hub.isMine(it) }
+
 /** The title of the message, or a short text itself. */
 fun Activity.headline(message: Message) = when {
     message.title.isNotEmpty() -> message.title
@@ -85,6 +109,7 @@ fun Activity.timeLeft(question: Question): String {
 class AlarmActivity : Activity() {
     private val onChange = { draw() }
     private var problem: String? = null
+    private var shown: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -95,6 +120,7 @@ class AlarmActivity : Activity() {
             @Suppress("DEPRECATION")
             window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         }
+        shown = intent.getStringExtra("id")
         setPage()
     }
 
@@ -110,18 +136,25 @@ class AlarmActivity : Activity() {
     }
 
     private fun draw() {
-        val alarm = Hub.alarm(this) ?: return finish()
+        val alarm = Hub.alarm(this)
+        if (alarm == null) {
+            val over = endedElsewhere(shown) ?: return finish()
+            return show(closedPage(over) { finish() })
+        }
+        if (alarm.id != shown) problem = null
+        shown = alarm.id
         show(alarmPage(alarm, problem, take = { take(alarm) }, quiet = { Hub.quietForAnHour(this, alarm) }))
     }
 
-    private fun take(alarm: Message) = Hub.takeAlarm(this, alarm) { status ->
-        problem = if (status == 200 || status == 409) null else getString(R.string.alarm_not_taken)
+    private fun take(alarm: Message) = Hub.takeAlarm(this, alarm) { closed ->
+        problem = if (closed) null else getString(R.string.alarm_not_taken)
         if (!isDestroyed) draw()
     }
 }
 
 /** All of one message, and what can be done with it. */
 class MessageActivity : Activity() {
+    private val onChange = { draw() }
     private var message: Message? = null
     private var problem: String? = null
 
@@ -139,11 +172,27 @@ class MessageActivity : Activity() {
         draw()
     }
 
+    override fun onResume() {
+        super.onResume()
+        Hub.watch(onChange)
+        draw()
+    }
+
+    override fun onPause() {
+        Hub.unwatch(onChange)
+        super.onPause()
+    }
+
     private fun draw() {
-        val message = message ?: return
-        val alarm = Hub.inbox.messages.find { it.id == message.id }?.isAlarm(System.currentTimeMillis() / 1000) == true
+        val message = message?.let { old -> Hub.inbox.messages.find { it.id == old.id } ?: old } ?: return
+        val alarm = message.isAlarm(System.currentTimeMillis() / 1000)
         val acts = ArrayList<Act>()
-        if (alarm) acts += Act(getString(R.string.alarm_take)) { Hub.takeAlarm(this, message) { after(it == 200 || it == 409) } }
+        if (alarm) acts += Act(getString(R.string.alarm_take)) {
+            Hub.takeAlarm(this, message) { closed ->
+                problem = if (closed) null else getString(R.string.alarm_not_taken)
+                if (!isDestroyed) draw()
+            }
+        }
         for (button in message.buttons) if (button.label.isNotEmpty()) acts += Act(button.label) { tap(message, button) }
         publicLink(message.link)?.let { link -> acts += Act(getString(R.string.open_link, Uri.parse(link).host)) { open(link) } }
         if (message.file.isNotEmpty()) {
@@ -159,6 +208,7 @@ class MessageActivity : Activity() {
                 title = headline(message),
                 titleSize = if (headline(message).length > 60) 26f else 34f,
                 text = message.text.takeIf { it != headline(message) && it.isNotEmpty() },
+                hint = ending(message),
                 problem = problem,
                 choices = acts.ifEmpty { listOf(Act(getString(R.string.done), run = ::finish)) },
                 back = ::finish,

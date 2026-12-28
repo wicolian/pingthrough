@@ -238,7 +238,11 @@
     <string name="alarm_rings">This rings until you take it.</string>
     <string name="alarm_take">I have it</string>
     <string name="alarm_quiet">Quiet for an hour</string>
-    <string name="alarm_not_taken">No connection, so it may ring again. Try once more.</string>
+    <string name="alarm_not_taken">Your server did not hear that, so the alarm is still open. Try again.</string>
+    <string name="has_it">%1$s has it.</string>
+    <string name="you_have_it">You have it.</string>
+    <string name="somebody_has_it">Somebody has it already.</string>
+    <string name="alarm_over">It is over.</string>
     <string name="no_connection">Your server did not answer. Try again.</string>
     <string name="open_link">Open %1$s</string>
     <string name="save_file">Save %1$s</string>

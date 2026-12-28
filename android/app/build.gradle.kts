@@ -51,4 +51,6 @@ dependencies {
     // Reads QR codes, offline. Apache License 2.0, no dependencies of its own.
     implementation("com.google.zxing:core:3.5.4")
     testImplementation("junit:junit:4.13.2")
+    // The JSON classes of Android are empty in unit tests.
+    testImplementation("org.json:json:20240303")
 }

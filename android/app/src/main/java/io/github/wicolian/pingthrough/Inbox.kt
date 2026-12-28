@@ -4,18 +4,26 @@ import org.json.JSONObject
 import java.net.URI
 import java.util.TimeZone
 
+/** What became of an alarm that somebody has to take. [by] is the name of the phone that took it. */
+class Receipt(val id: String, val acknowledged: Boolean = false, val expired: Boolean = false, val by: String = "") {
+    val open get() = !acknowledged && !expired
+}
+
 /** A message from an agent or a program. Everything in it is plain text that somebody else wrote. */
 class Message(
     val id: String, val event: String, val time: Long, val topic: String, val title: String, val text: String, val priority: Int,
-    val read: Boolean = false, val sequence: String = "", val receipt: String = "", val silent: Boolean = false, val expires: Long = 0,
+    val read: Boolean = false, val sequence: String = "", val receipt: Receipt? = null, val silent: Boolean = false, val expires: Long = 0,
     val link: String = "", val buttons: List<Button> = emptyList(), val file: String = "", val fileLink: String = "",
 ) {
     class Button(val id: String, val label: String, val kind: String, val value: String)
 
-    /** Somebody has to take it: it rings until then. */
-    fun isAlarm(now: Long) = priority >= 5 && !read && now - time < 24 * 3600 && (expires == 0L || expires > now)
+    /** Somebody has to take it: it rings until then. A closed receipt ends it, whoever closed it. */
+    fun isAlarm(now: Long) = priority >= 5 && !read && receipt?.open != false && now - time < 24 * 3600 && (expires == 0L || expires > now)
 
-    fun asRead() = Message(id, event, time, topic, title, text, priority, true, sequence, receipt, silent, expires, link, buttons, file, fileLink)
+    fun asRead() = with(receipt, true)
+
+    fun with(receipt: Receipt?, read: Boolean = this.read) =
+        Message(id, event, time, topic, title, text, priority, read, sequence, receipt, silent, expires, link, buttons, file, fileLink)
 
     companion object {
         fun of(json: JSONObject): Message? {
@@ -24,11 +32,15 @@ class Message(
             if (id.isEmpty()) return null
             val buttons = json.optJSONArray("actions")
             val file = json.optJSONObject("attachment")
+            val receipt = json.optJSONObject("receipt")
             return Message(
                 id = id, event = text("event", 20), time = json.optLong("time"), topic = text("topic", 100), title = text("title", 200),
                 text = if (json.optString("encoding") == "base64") "" else text("message", 8000),
                 priority = json.optInt("priority", 3), read = json.optBoolean("read"), sequence = text("sequence_id", 200),
-                receipt = text("receipt", 100), silent = json.optString("sound") == "none", expires = json.optLong("expires"),
+                receipt = receipt?.let {
+                    Receipt(it.optString("id"), it.optBoolean("acknowledged"), it.optBoolean("expired"), if (it.isNull("by")) "" else plain(it.optString("by"), 40))
+                },
+                silent = json.optString("sound") == "none", expires = json.optLong("expires"),
                 link = text("click", 2000),
                 buttons = (0 until minOf(buttons?.length() ?: 0, 3)).mapNotNull { buttons!!.optJSONObject(it) }.map {
                     Button(it.optString("id"), plain(it.optString("label"), 60), it.optString("action"), it.optString("value").ifEmpty { it.optString("url") })
@@ -69,8 +81,16 @@ class Inbox {
             "clear" -> { messages = messages.map { if (same(it)) it.asRead() else it }; return false }
             else -> return false
         }
-        messages = (messages.filterNot(::same) + if (old?.read == true) message.asRead() else message).sortedBy { it.time }.takeLast(200)
-        return old == null || message.receipt.isNotEmpty() && !old.read
+        // An answer that was on its way may still call an alarm open that is over. Over stays over.
+        val receipt = old?.receipt?.takeIf { !it.open && message.receipt?.open == true } ?: message.receipt
+        messages = (messages.filterNot(::same) + message.with(receipt, message.read || old?.read == true)).sortedBy { it.time }.takeLast(200)
+        return if (receipt == null) old == null else receipt.open && old?.read != true
+    }
+
+    /** What the person did here is true at once. The server says the same a moment later. */
+    @Synchronized
+    fun close(id: String, by: String = "") {
+        messages = messages.map { if (it.id == id && it.receipt?.open == true) it.with(Receipt(it.receipt.id, acknowledged = true, by = by)) else it }
     }
 
     @Synchronized

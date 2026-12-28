@@ -146,10 +146,16 @@ class Hub:
             if not q: return 409
             self.questions.remove(q); self.recent.insert(0, {**q, "answer": d["answer"], "choice": d.get("choice"), "by": "test", "at": time.time()})
         if what == "topics": self.topics[d["topic"]] = {"mute": d["mute"], "quiet": d["quiet"]}
-        if what in ("read", "ack"):
-            for m in self.messages:
-                if m["id"] == d["id"]: m["read"] = True
+        for m in self.messages:
+            if m["id"] == d.get("id"):
+                if what == "read": m["read"] = True
+                if what == "ack":
+                    if m["receipt"]["acknowledged"]: return 409
+                    self.take(m, "test")
         return 200
+    def take(self, m, by):
+        """A phone took the alarm: every phone hears of it."""
+        m["receipt"] = {**m["receipt"], "acknowledged": True, "by": by}; self.send(dict(m))
 
 def fields(data):
     """The (number, value) pairs of a protobuf message."""
@@ -524,6 +530,8 @@ def shows(pattern, seconds=30):
         time.sleep(1)
     return False
 
+RECEIPT = {"id": "r1", "acknowledged": False, "expired": False, "by": ""}
+
 def shade_has(text): return text in sh("dumpsys notification --noredact")
 
 def agents(server):
@@ -554,12 +562,17 @@ def agents(server):
     check("the choice goes to the server", ("answer", {"id": q["id"], "answer": "choice", "choice": "6E 2134, 11:05"}) in server.taps)
 
     sh("input keyevent HOME"); sh("input keyevent SLEEP"); time.sleep(2)
-    m = hub.publish("shop", "Nobody can buy right now.", title="Your shop is down.", priority=5, receipt="r1"); time.sleep(8); shot("65-hub-alarm-locked")
+    m = hub.publish("shop", "Nobody can buy right now.", title="Your shop is down.", priority=5, receipt=dict(RECEIPT)); time.sleep(8); shot("65-hub-alarm-locked")
     check("an alarm turns the screen on", re.search(r"mWakefulness=(\w+)", sh("dumpsys power"))[1] == "Awake")
     sh("input keyevent WAKEUP"); sh("wm dismiss-keyguard"); open_app()
     check("the app shows the alarm", shows("Your shop is down.")); shot("66-hub-alarm")
     tap("I have it", 5); time.sleep(3)
     check("I have it goes to the server, and the alarm is over", ("ack", {"id": m["id"]}) in server.taps and find("All quiet. Codes go to .*") is not None)
+
+    m = hub.publish("shop", "Nobody can pay right now.", title="Your payments are down.", priority=5, receipt=dict(RECEIPT))
+    check("the next alarm shows up", shows("Your payments are down.") and shade_has("Nobody can pay right now.")); hub.take(m, "Priya")
+    check("when somebody else takes it, the app says who", shows("Priya has it.")); shot("66-hub-taken")
+    check("and its notification is gone", m["id"] not in sh("cmd notification list")); tap("Done", 5)
 
     sh("settings put global auto_time_zone 0"); sh("cmd alarm set-timezone Asia/Kolkata", check=False); time.sleep(2)
     open_app(); tap("Settings", 5); tap("Choose", 8, scroll=True); time.sleep(2); shot("67-hub-ring")

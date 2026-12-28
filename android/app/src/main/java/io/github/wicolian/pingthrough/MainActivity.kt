@@ -63,6 +63,9 @@ class MainActivity : Activity() {
     private var asked: String? = null
     private var askedAt = 0L
     private var answering = false
+
+    /** The alarm that was last on the screen. */
+    private var alarmShown: String? = null
     private var hubProblem: String? = null
     private val onHub = { draw() }
     private val tick = Tick(::draw)
@@ -151,7 +154,12 @@ class MainActivity : Activity() {
         focus = focused
         val hub = link != null && store.setUp && focused == null && test != Test.ARRIVED
         val alarm = if (hub) Hub.alarm(this) else null
-        val question = if (hub && alarm == null) question() else null
+        if (alarm != null && alarm.id != alarmShown) hubProblem = null
+        if (alarm != null) alarmShown = alarm.id
+        // Somebody else took the alarm that is on the screen. Say who, until the person taps Done.
+        val over = if (hub && alarm == null) endedElsewhere(alarmShown) else null
+        if (alarm == null && over == null) alarmShown = null
+        val question = if (hub && alarm == null && over == null) question() else null
         if (question?.id != asked) {
             asked = question?.id
             askedAt = SystemClock.elapsedRealtime()
@@ -166,6 +174,7 @@ class MainActivity : Activity() {
                 focused != null -> needPage(focused, link, ::leave)
                 !store.setUp && !store.paused -> setupPage(link)
                 alarm != null -> alarmPage(alarm, hubProblem, take = { take(alarm) }, quiet = { Hub.quietForAnHour(this, alarm) })
+                over != null -> closedPage(over) { alarmShown = null; draw() }
                 question != null -> questionPage(question)
                 else -> homePage(link)
             },
@@ -418,8 +427,8 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun take(alarm: Message) = Hub.takeAlarm(this, alarm) { status ->
-        hubProblem = if (status == 200 || status == 409) null else getString(R.string.alarm_not_taken)
+    private fun take(alarm: Message) = Hub.takeAlarm(this, alarm) { closed ->
+        hubProblem = if (closed) null else getString(R.string.alarm_not_taken)
         if (!isDestroyed) draw()
     }
 
@@ -496,11 +505,12 @@ class MainActivity : Activity() {
         if (DateUtils.isToday(time)) 0 else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
 
     private fun messageRow(list: ViewGroup, message: Message) {
-        val name = nameOf(this, message)
-        val text = message.title.takeIf { it.isNotEmpty() && it != name } ?: message.text.ifEmpty { message.file }
+        val ending = ending(message)
+        val name = if (ending == null) nameOf(this, message) else headline(message)
+        val text = ending ?: message.title.takeIf { it.isNotEmpty() && it != name } ?: message.text.ifEmpty { message.file }
         val time = message.time * 1000
         val row = row(
-            list, senderIcon(if (message.topic == "pushover") name else message.topic), name, text.replace('\n', ' '),
+            list, senderIcon(if (message.topic == "pushover") nameOf(this, message) else message.topic), name, text.replace('\n', ' '),
             time = if (wholeHistory) exact(time) else ago(time), say = "$name. $text. ${exact(time)}",
         )
         oneLine(row)

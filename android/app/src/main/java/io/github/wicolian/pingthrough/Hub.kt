@@ -9,8 +9,11 @@ import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /**
@@ -104,7 +107,7 @@ object Hub {
                         if (!mine()) return@listen false
                         // An open question is not in the stream, so every line, also an empty one, is a moment to ask.
                         awake(context) {
-                            event?.let(Message::of)?.let { heard(context, it) }
+                            event?.let(Message::of)?.let { heard(context, it, stream = true) }
                             refreshNow(context, link)
                             ringAgain(context)
                         }
@@ -138,13 +141,19 @@ object Hub {
         try { run() } finally { if (lock.isHeld) lock.release() }
     }
 
-    private fun heard(context: Context, message: Message) {
+    /** From the [stream], an open alarm that comes again rings again. A look at the list is only a look. */
+    private fun heard(context: Context, message: Message, stream: Boolean = false) {
         val news = inbox.take(message)
+        if (message.receipt?.open == false) {
+            Alerts.cancel(context, message.id)
+            Store(context).see(message.id)
+        }
         if (message.event == "clear" || message.event == "delete") {
             Alerts.cancel(context, message.id)
             if (message.sequence.isNotEmpty()) Alerts.cancel(context, message.sequence)
         }
-        if (news) alert(context, message, again = message.receipt.isNotEmpty())
+        if (news) alert(context, message, again = stream && message.receipt != null)
+        if (message.receipt?.open == true) lookAfterAlarm(context)
         if (message.event == "message" || message.event == "clear" || message.event == "delete") changed()
     }
 
@@ -157,12 +166,38 @@ object Hub {
         if (kind != Alert.NONE) Alerts.message(context, message, kind)
     }
 
-    private val lastRing = HashMap<String, Long>()
+    private val lastRing = ConcurrentHashMap<String, Long>()
+    private val clock = Executors.newSingleThreadScheduledExecutor()
+    private val looking = AtomicBoolean()
+
+    /** The stream does not say when an alarm runs out, and it can be silent. So the phone asks as long as one is open. */
+    private fun lookAfterAlarm(context: Context) {
+        if (!looking.compareAndSet(false, true)) return
+        clock.schedule({
+            looking.set(false)
+            val link = Store(context).link
+            if (link != null) {
+                try { lookAtAlarms(context, link) } catch (e: IOException) { /* later again */ }
+                if (openAlarm() != null) lookAfterAlarm(context)
+            }
+        }, 10, TimeUnit.SECONDS)
+    }
+
+    private fun openAlarm() = inbox.messages.firstOrNull { it.receipt?.open == true && it.isAlarm(epoch()) }
+
+    @Throws(IOException::class)
+    private fun lookAtAlarms(context: Context, link: Link) {
+        val since = openAlarm()?.time ?: return
+        val answer = Server.get(link, "/feed?since=$since")
+        if (answer.status != 200 || Store(context).link?.url != link.url) return
+        for (json in answer.body.optJSONArray("messages").objects()) Message.of(json)?.let { heard(context, it) }
+        changed() // also when its time is over without a word from the server
+    }
 
     /** The server sends an alarm with a receipt again by itself, until somebody has it. For any other the phone does that. */
     private fun ringAgain(context: Context) {
         for (message in inbox.messages) {
-            if (!isRinging(context, message) || message.receipt.isNotEmpty() || epoch() - message.time > 30 * 60) continue
+            if (!isRinging(context, message) || message.receipt != null || epoch() - message.time > 30 * 60) continue
             if (SystemClock.elapsedRealtime() - (lastRing[message.id] ?: 0) > 55_000) alert(context, message, again = true)
         }
     }
@@ -257,15 +292,37 @@ object Hub {
         }
     }
 
-    /** "I have it". The server stops ringing everywhere. */
-    fun takeAlarm(context: Context, message: Message, done: (Int) -> Unit) {
-        val taken = { status: Int ->
-            // 409: somebody else has it already, or its time is over. Both end it here too.
-            if (status == 200 || status == 409) read(context, message)
-            done(status)
+    /** The alarms that were taken on this phone. For all others the person wants to know who has it. */
+    private val mine = ConcurrentHashMap.newKeySet<String>()
+
+    fun isMine(message: Message) = message.id in mine
+
+    /** "I have it". The server stops ringing everywhere. [done] gets false if the alarm is still open. */
+    fun takeAlarm(context: Context, message: Message, done: (Boolean) -> Unit) {
+        val body = JSONObject().put("id", message.id)
+        if (message.receipt == null) return post(context, "/read", body) { status ->
+            if (status == 200) { mine += message.id; read(context, message) }
+            done(status == 200)
         }
-        if (message.receipt.isEmpty()) post(context, "/read", JSONObject().put("id", message.id), taken)
-        else post(context, "/ack", JSONObject().put("id", message.id), taken)
+        post(context, "/ack", body) { status ->
+            if (status == 200) mine += message.id
+            if (status == 200 || status == 409) {
+                // 409: somebody was faster, or its time is over. The list says which.
+                inbox.close(message.id)
+                Alerts.cancel(context, message.id)
+                if (status == 200) read(context, message)
+                val link = Store(context).link
+                if (status == 409 && link != null) pool.execute { try { lookAgain(context, link, message) } catch (e: IOException) { /* it is closed anyway */ } }
+            }
+            done(status == 200 || status == 409)
+            changed()
+        }
+    }
+
+    @Throws(IOException::class)
+    private fun lookAgain(context: Context, link: Link, message: Message) {
+        val answer = Server.get(link, "/feed?since=${message.time}")
+        for (json in answer.body.optJSONArray("messages").objects()) Message.of(json)?.takeIf { it.id == message.id }?.let { heard(context, it) }
     }
 
     fun quietForAnHour(context: Context, message: Message) {
