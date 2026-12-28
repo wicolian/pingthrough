@@ -44,6 +44,67 @@ class Hub(unittest.TestCase):
         self.cli("access", "publisher", "build", "rw")
         return self.cli("token", "publisher")
 
+    def test_template_bounds_apply_before_and_during_rendering(self):
+        token = self.writer()
+        for pattern, text in (("{{.job|trim}}", " " * 4096 + "x"),
+                              ("{{.job}}" + "a" * 4096, "x"),
+                              ("{{.job" + "|trim" * 40 + "}}", "ready"),
+                              ("{{.job|upper|trim}}", " " * 4094 + "ŉ")):
+            with self.subTest(size=len(pattern), text_length=len(text)):
+                self.request("/build", {"job": text}, token, 400, Template="yes", Message=pattern)
+
+    def test_published_actions_only_keep_protocol_fields(self):
+        token = self.writer()
+        action = {"action": "http", "label": "View", "url": "https://example.org",
+                  "headers": {"Accept": "text/plain"}, "extra": {"nested": ["ignored"]}}
+        m = json.loads(self.request("/build", b"go", token, Actions=json.dumps([action])))
+        self.assertEqual(set(m["actions"][0]), {"id", "action", "label", "url", "headers"})
+        action["headers"] = {"Accept": ["text/plain"]}
+        self.request("/build", b"go", token, 400, Actions=json.dumps([action]))
+
+    def test_damaged_cache_rows_do_not_hide_other_topics_or_stop_delivery(self):
+        import sqlite3
+        import time
+        from contextlib import closing
+
+        self.cli("publish", "other", "available")
+        with closing(sqlite3.connect(Path(self.home.name, "messages.sqlite"))) as db:
+            for sent in (0, 1):
+                db.execute("INSERT INTO messages(id,topic,due,expires,sent,body) VALUES(?,?,?,?,?,?)",
+                           (f"damaged{sent}", "build", 1, int(time.time()) + 60, sent, "{"))
+            db.commit()
+            self.request("/build", b"scheduled", self.writer(), Delay="1s")
+            with self.subTest("history"):
+                self.assertEqual(self.http(f"/p/{self.token}/feed")[1]["messages"][0]["message"], "available")
+            end = time.monotonic() + 5
+            while db.execute("SELECT count(*) FROM messages WHERE sent=0").fetchone()[0] and time.monotonic() < end:
+                time.sleep(.05)
+            self.assertEqual(db.execute("SELECT count(*) FROM messages WHERE sent=0 OR id LIKE 'damaged%'").fetchone()[0], 0)
+            self.assertEqual(self.http(f"/p/{self.token}/feed")[1]["messages"][-1]["message"], "scheduled")
+
+    def test_navigation_and_assets_accept_links_but_paired_api_stays_same_origin(self):
+        for site in ("none", "cross-site"):
+            headers = {"Sec-Fetch-Site": site}
+            self.request(f"/y/{self.token}/", **headers)
+            self.request("/y/sw.js", **headers)
+            self.request(f"/p/{self.token}/now", status=403, **headers)
+            self.request(f"/p/{self.token}/answer", {}, status=403, **headers)
+            self.request(f"/y/{self.token}/", {}, status=403, **headers)
+
+    def test_concurrent_admin_changes_keep_new_tokens_and_revocations(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        old = self.writer()
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            for _ in range(15):
+                revoke = pool.submit(self.cli, "revoke", hashlib.sha256(old.encode()).hexdigest())
+                additions = [pool.submit(self.cli, "token", "publisher") for _ in range(3)]
+                revoke.result()
+                self.request("/build/json?poll=1", token=old, status=401)
+                for future in additions:
+                    old = future.result()
+                    self.request("/build/json?poll=1", token=old)
+
     def test_topic_access_replay_filters_and_revocation(self):
         token = self.writer()
         self.request("/build", b"unpaired", status=401)

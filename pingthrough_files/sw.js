@@ -14,7 +14,8 @@ async function show() {
   try {
     const shown = JSON.parse(await text("/y/shown") || "[]")
     const now = await (await fetch(`/p/${await text("/y/link")}/now`, within(6))).json()
-    const all = [...now.questions, ...now.recent.filter(r => !r.answer)], next = all.find(q => !shown.includes(q.id)) || now.questions.at(-1)
+    const all = [...now.questions, ...now.recent.filter(r => !r.answer)]
+    const next = all.find(q => !shown.includes(q.id)) || (!now.notification && now.questions.at(-1))
     if (next) {
       title = next.answer === undefined ? `${next.from} asks` : `${next.from} says`; body = next.text; tag = next.id
       await (await store()).put("/y/shown", new Response(JSON.stringify([next.id, ...shown].slice(0, 40))))
