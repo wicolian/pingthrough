@@ -9,6 +9,9 @@ SCRIPT = Path(__file__).resolve().parent.parent / "pingthrough.py"
 sys.path.insert(0, str(SCRIPT.parent))
 import pingthrough as pt
 
+HUB = os.environ.get("PINGTHROUGH_HUB_BIN")
+COMMAND = [HUB] if HUB else [sys.executable, SCRIPT]
+
 CODES = {  # message: the code a person would read in it
     "G-482913 is your Google verification code.": "482913",
     "123456 is your OTP for login to Swiggy. Do not share.": "123456",
@@ -41,17 +44,21 @@ class Server(unittest.TestCase):
     def setUp(self):
         self.home = tempfile.TemporaryDirectory(prefix="pt", dir="/tmp"); self.addCleanup(self.home.cleanup)
         self.env = {**os.environ, "PINGTHROUGH_HOME": self.home.name, "PYTHONUNBUFFERED": "1"}
+        if HUB:
+            self.env = {k: v for k, v in self.env.items() if not k.startswith("PINGTHROUGH_HUB_")}
+            self.env["PINGTHROUGH_HUB_HOME"] = self.home.name
         self.port = 20000 + os.getpid() % 20000; self.address = f"http://127.0.0.1:{self.port}"
         Path(self.home.name, "config.json").write_text(json.dumps({"url": "https://phone.test"}))
         self.log = open(Path(self.home.name, "log"), "w+"); self.addCleanup(self.log.close)
-        self.server = subprocess.Popen([sys.executable, SCRIPT, "serve", "--listen", f"127.0.0.1:{self.port}"], env=self.env, stdout=self.log, stderr=self.log)
+        self.server = subprocess.Popen([*COMMAND, "serve", "--listen", f"127.0.0.1:{self.port}"], env=self.env, stdout=self.log, stderr=self.log)
         self.addCleanup(self.server.wait); self.addCleanup(self.server.kill)
         for _ in range(100):
             if Path(self.home.name, "run/in.sock").exists(): break
             time.sleep(0.05)
-        self.token = self.run_cli("add", "iphone").stdout.split("/setup#")[1].split()[0]
+        link = self.run_cli("add", "iphone").stdout
+        self.token = link.split("/y/")[1].split("/")[0] if HUB else link.split("/setup#")[1].split()[0]
 
-    def run_cli(self, *args, **more): return subprocess.run([sys.executable, SCRIPT, *args], env=self.env, capture_output=True, text=True, timeout=20, **more)
+    def run_cli(self, *args, **more): return subprocess.run([*COMMAND, *args], env=self.env, capture_output=True, text=True, timeout=20, **more)
 
     def http(self, path, body=None):
         data = body if body is None or isinstance(body, bytes) else json.dumps(body).encode()
@@ -142,7 +149,7 @@ class Server(unittest.TestCase):
 
     def asking(self, *args):
         """An agent that waits in `pingthrough ask`, and its question as the phone sees it."""
-        agent = subprocess.Popen([sys.executable, SCRIPT, "ask", *args], env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        agent = subprocess.Popen([*COMMAND, "ask", *args], env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.addCleanup(agent.communicate); self.addCleanup(agent.kill)
         for _ in range(100):
             if found := self.http(f"/p/{self.token}/now")[1]["questions"]: return agent, found[0]

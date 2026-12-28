@@ -1,0 +1,145 @@
+"""Use a separate temporary home for every hub. Run with PINGTHROUGH_HUB_BIN set."""
+import hashlib
+import json
+import os
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import test_pingthrough as baseline
+
+
+class Hub(unittest.TestCase):
+    setUp = baseline.Server.setUp
+    run_cli = baseline.Server.run_cli
+    tap = baseline.Server.tap
+    asking = baseline.Server.asking
+    outcome = baseline.Server.outcome
+    http = baseline.Server.http
+
+    def cli(self, *args):
+        r = self.run_cli(*args)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.strip()
+
+    def request(self, path, data=None, token=None, status=200, method=None, **headers):
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        if data is not None and not isinstance(data, bytes):
+            headers["Content-Type"] = "application/json"
+            data = json.dumps(data).encode()
+        req = urllib.request.Request(self.address + path, data, headers, method=method)
+        try:
+            r = urllib.request.urlopen(req, timeout=5)
+        except urllib.error.HTTPError as e:
+            r = e
+        with r:
+            body = r.read()
+            self.assertEqual(r.status, status, path)
+            return body
+
+    def writer(self):
+        self.cli("user", "publisher", "user")
+        self.cli("access", "publisher", "build", "rw")
+        return self.cli("token", "publisher")
+
+    def test_topic_access_replay_filters_and_revocation(self):
+        token = self.writer()
+        self.request("/build", b"unpaired", status=401)
+        self.request("/other", b"wrong topic", token, 403)
+        self.request("/build,other/json?poll=1", token=token, status=403)
+        first = json.loads(self.request("/build", b"one", token, method="PUT"))
+        self.request("/build/send?message=two&priority=high&tags=ok,wave", token=token)
+        self.request("/", {"topic": "build", "message": "three", "tags": ["wave"]}, token)
+        url = "/build/json?poll=1&tags=wave&priority=4&since=" + first["id"]
+        self.assertEqual(json.loads(self.request(url, token=token))["message"], "two")
+        self.assertEqual(self.request("/build/raw?poll=1&since=latest", token=token), b"three\n")
+        self.cli("revoke", hashlib.sha256(token.encode()).hexdigest())
+        self.request("/build/json?poll=1", token=token, status=401)
+
+    def test_published_action_never_becomes_an_approval(self):
+        agent, q = self.asking("Ship now?", "--json")
+        m = json.loads(self.cli("publish", json.dumps({
+            "topic": "build", "message": "yes", "id": q["id"], "event": "ask",
+            "actions": [{"action": "copy", "label": "Yes", "value": "yes"}]})))
+        self.assertNotEqual(q["id"], m["id"])
+        self.assertEqual(self.tap("act", id=m["id"], action=m["actions"][0]["id"]), 200)
+        self.assertEqual(json.loads(self.cli("wait", m["id"], "--wait", "0"))["device"], "iphone")
+        self.assertEqual(self.tap(id=m["id"], answer="yes"), 409)
+        self.assertEqual(self.tap("read", id=m["id"]), 200)
+        self.assertTrue(self.http(f"/p/{self.token}/feed")[1]["messages"][0]["read"])
+        self.assertEqual(self.tap(id=q["id"], answer="no"), 200)
+        rc, answer = self.outcome(agent)
+        self.assertEqual((rc, json.loads(answer)), (2, {"answer": "no"}))
+
+    def test_scheduled_replacement_and_cancellation(self):
+        token = self.writer()
+        for text in (b"first", b"changed"):
+            self.request("/build/job", text, token, Delay="2h")
+        self.assertEqual(self.request("/build/json?poll=1", token=token), b"")
+        url = "/build/json?poll=1&scheduled=1"
+        self.assertEqual(json.loads(self.request(url, token=token))["message"], "changed")
+        self.request("/build/job", token=token, method="DELETE")
+        self.assertEqual(json.loads(self.request(url, token=token))["event"], "message_delete")
+
+    def test_untrusted_urls_and_download(self):
+        token = self.writer()
+        for headers in [{"Icon":"http://localhost/x"}, {"Click":"javascript:alert(1)"},
+                        {"Actions":"http,run,https://127.0.0.1/x"}, {"Filename":"../a"}]:
+            self.request("/build", b"x", token, 400, **headers)
+        m = json.loads(self.request("/build", b"<script>", token, Filename="a.html"))
+        path = "/file/" + m["id"]
+        self.request(path, status=401)
+        with urllib.request.urlopen(self.address + "/p/" + self.token + path) as r:
+            self.assertEqual(r.headers.get_content_type(), "application/octet-stream")
+            self.assertEqual(r.headers["Content-Disposition"], "attachment")
+            self.assertEqual(r.read(), b"<script>")
+
+    def test_targeted_emergency_ack_and_quiet_preferences(self):
+        other = self.cli("add", "other").split("/y/")[1].split("/")[0]
+        app, user = self.cli("app"), self.cli("recipient", "iphone")
+        data = dict(token=app, user=user, message="job stopped", priority=2, retry=30, expire=300)
+        self.request("/1/messages.json", {**data,"retry":1}, status=400)
+        receipt = json.loads(self.request("/1/messages.json", data))["receipt"]
+        self.assertEqual(self.http(f"/p/{other}/feed")[1]["messages"], [])
+        m = self.http(f"/p/{self.token}/feed")[1]["messages"][0]
+        self.assertNotIn("_devices", m)
+        path = f"/1/receipts/{receipt}.json?token={app}"
+        result = self.request(path, **{"Content-Type": "application/json"})
+        self.assertEqual(json.loads(result)["acknowledged"], 0)
+        self.assertEqual(self.tap("ack", token=other, id=m["id"]), 400)
+        self.assertEqual(self.tap("ack", id=m["id"]), 200)
+        self.assertEqual(self.tap("ack", id=m["id"]), 409)
+        self.assertEqual(json.loads(self.cli("receipt", receipt))["acknowledged_by_device"], "iphone")
+        self.assertEqual(self.tap("topics", topic="pushover", mute=False, quiet=["22:00","07:00"]), 200)
+        self.assertEqual(self.http(f"/p/{self.token}/topics")[1]["topics"][0]["quiet"], ["22:00","07:00"])
+
+    def test_shared_pairing_is_read_only_and_revocable(self):
+        path = Path(self.home.name, "config.json")
+        shared = path.with_name("pairing.json")
+        digest = hashlib.sha256(b"example").hexdigest()
+        before = json.dumps({"devices": {"phone": digest}})
+        shared.write_text(before)
+        path.write_text(json.dumps({"devices_file": str(shared)}))
+        self.assertEqual(self.http("/p/example/now")[1]["device"], "phone")
+        self.assertEqual(self.run_cli("remove", "phone").returncode, 1)
+        self.assertEqual(shared.read_text(), before)
+        shared.write_text("{}")
+        self.assertEqual(self.http("/p/example/feed")[0], 403)
+
+    def test_mcp_roundtrip(self):
+        calls = [("publish", {"topic": "build", "message": "done"}),
+                 ("subscribe", {"topic": "build", "since": "all", "wait_seconds": 0})]
+        raw = "".join(json.dumps({"id": i, "method": "tools/call", "params": {"name": name, "arguments": args}}) + "\n"
+                      for i, (name, args) in enumerate(calls))
+        out = self.run_cli("mcp", input=raw)
+        self.assertEqual(out.returncode, 0)
+        result = json.loads(out.stdout.splitlines()[1])["result"]
+        self.assertEqual(json.loads(result["content"][0]["text"])[0]["message"], "done")
+
+
+if __name__ == "__main__":
+    if not os.environ.get("PINGTHROUGH_HUB_BIN"):
+        raise SystemExit("Set PINGTHROUGH_HUB_BIN to the hub binary")
+    unittest.main()
