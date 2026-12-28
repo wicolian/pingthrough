@@ -5,6 +5,12 @@ directories, synthetic pairings, loopback and spare TCP ports. No push providers
 services or real credentials were used. These are local results. See [scope](features.md)
 and [operator guide](hub.md).
 
+## Current limits and verification
+
+The [input and storage audit](hub-limits.md) covers authentication order, parsing,
+per-token quotas, schema migration and the latest local verification. It supersedes
+the upload and storage limits in the earlier results below.
+
 ## Combined-tree verification
 
 The follow-up used the static ARM64 Linux release at a115c0f, including main 574a5c6.
