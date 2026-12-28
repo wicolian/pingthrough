@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="paper">#0E1412</color>
+    <color name="sheet">#17201C</color>
+    <color name="ink">#E3EAE6</color>
+    <color name="quiet">#97A69F</color>
+    <color name="rule">#2A3631</color>
+    <color name="signal">#5CCB9D</color>
+    <color name="on_signal">#06291C</color>
+    <color name="held">#E2AE57</color>
+    <color name="failed">#F08D84</color>
+</resources>

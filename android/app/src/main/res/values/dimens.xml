@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Where the words start next to the line of RouteView. -->
+    <dimen name="beside_line">34dp</dimen>
+</resources>

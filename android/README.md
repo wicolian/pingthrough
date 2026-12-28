@@ -1,0 +1,93 @@
+# pingthrough for Android
+
+Sends the sign-in codes your phone gets to your own server, so your own AI agents can use them. For your own phone and your own server.
+
+It works on Android 8 and later. It is tested on Android 14, 15, 16 and 17.
+
+## What it does, and what it never does
+
+- It sends a message only if it finds a sign-in code in it. It sends the whole message, because your agent has to know which site the code is for.
+- Messages about banks, cards, payments, tax, national identity or trading stay on the phone. The filter runs before anything is sent, and it holds back too much rather than too little. The server checks again.
+- If you want more, you can pick apps whose whole notifications are sent. That works only after you run `pingthrough keep all` on your server.
+- While it is on, a notification says "Sending to" and the name of your server, with a Pause button. No notification, no sending.
+- It talks to one address: the server you paired. No analytics, no updates, no commands from outside.
+- It does not save or log messages. The list in the app shows the time, the app and the result.
+- It skips notifications from a work profile.
+- `https` only.
+
+## Install
+
+1. On your server, run `pingthrough add phone`. Open the page it shows on your phone.
+2. Download the APK from the [latest release](https://github.com/wicolian/pingthrough/releases/latest) and open it. Android asks whether your browser may install apps. Allow it.
+3. On the setup page, tap **Open in the app**. The app shows the name of the server. Tap **Connect** only if it is yours.
+4. The app then asks for one thing at a time. The next part has the exact taps.
+5. At the last step, tap **Send a test**. When it says **It works**, tap **Done**.
+
+From a computer instead: `adb install pingthrough-VERSION.apk`. Then Android does not restrict the app, and you can skip the "restricted settings" steps below.
+
+## The exact taps
+
+These are the names on a phone with plain Android, such as a Pixel. Other brands move things around.
+
+### Android 14
+
+1. **Show when it is on**: tap **Allow**, then **Allow**.
+2. **Read new text messages**: tap **Allow**, then **Allow**.
+3. **Read notifications**: tap **Open settings**, then the switch **Allow notification access**. Android says "Restricted setting". Tap **OK**.
+4. Go back to pingthrough. It now says what to do. Tap **App info**. Tap the three dots at the top right, then **Allow restricted settings**.
+5. Go back, tap **Open settings** again, then the switch, then **Allow**.
+
+### Android 15, 16 and 17
+
+1. **Show when it is on**: tap **Allow**, then **Allow**.
+2. **Read new text messages**: tap **Allow**. Android says "App was denied access to SMS". Tap **OK** (**Close** on newer versions).
+3. pingthrough now says what to do. Tap **App info**. Tap the three dots at the top right, then **Allow restricted settings**.
+4. Go back to pingthrough and tap **Allow**, then **Allow**.
+5. **Read notifications**: tap **Open settings**, then the switch **Allow notification access**, then **Allow**.
+
+The three dots appear only after Android has refused once, so do the steps in this order.
+
+On every version, the app then asks for **Run while the phone sleeps**. You can tap **Skip**. Plain Android does not need it. Some brands stop apps in the background, and then it helps. What you skipped stays at the end of the main screen, so you can allow it later.
+
+## When Android hides a code
+
+From Android 15, the system can hide a code from apps that read notifications. They get "Sensitive notification content hidden" instead. pingthrough then says **Android hid a code**. Tap **Show me how** there, or read on.
+
+| Where the code comes from | Android 14 | Android 15 | Android 16 | Android 17 |
+|---|---|---|---|---|
+| Text message | works | works | works | works |
+| Text message made for one website (WebOTP, it ends in `@example.com #123456`) | works | works | works | needs the fix below |
+| Notification of a mail or chat app | works | can need the fix below | works | works |
+
+Newer system parts hide only the notifications of the text message app. Google can change this with an update.
+
+**The fix, with a computer.** Turn on USB debugging, connect the phone, run this, then open pingthrough once:
+
+    adb shell appops set io.github.wicolian.pingthrough RECEIVE_SENSITIVE_NOTIFICATIONS allow
+
+This is only for pingthrough, and it stays after a restart. To undo it, run the same command with `default` in place of `allow`.
+
+**The fix, without a computer.** Settings, Notifications, turn off **Enhanced notifications**. This also turns off suggested replies, and every app with notification access can then see codes. The first way is better.
+
+## Why the app targets Android 16
+
+Android 17 holds back every text message with a code for three hours from apps that target Android 17 ([source](https://developer.android.com/about/versions/17/behavior-changes-17)). So this app targets Android 16. The WebOTP messages in the table are held back from all apps ([source](https://developer.android.com/about/versions/17/behavior-changes-all)).
+
+## What does not work
+
+- After a restart, nothing is sent until you unlock the phone once.
+- If the phone or the server is offline, the app tries for two minutes and then drops the code. By then most codes are dead.
+- Chat messages sent as RCS are not text messages. They count as notifications of the Messages app, so from Android 15 they can be hidden.
+- If you force stop the app, it stays off until you open it.
+- With Google's [Advanced Protection](https://support.google.com/android/answer/16339980) on, a phone does not install apps from outside a store.
+- From 2027, Google plans to ask for [registered developers](https://developer.android.com/developer-verification/guides/faq) worldwide. For apps that are not registered, there is a setting with a one-day wait. Installing with `adb` stays possible.
+- A server with a certificate that the phone does not trust.
+
+## Build and test
+
+    cd android
+    ./gradlew testDebugUnitTest assembleDebug
+
+Every push runs [the workflow](../.github/workflows/android.yml): unit tests for the filter and the code finder, then `e2e/e2e.py` on emulators with Android 14, 15, 16 and 17. That test installs the app the way a download is installed, taps through the permissions above, and sends real text messages and notifications to a small test server. It checks that codes arrive with the screen off and after a restart, and that bank messages never do.
+
+A tag such as `v1.2.3` adds the APK to the release. Without the secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`, the file name ends in `-debug-signed.apk`. Android updates an app only if the new version has the same signature.

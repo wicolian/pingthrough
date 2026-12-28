@@ -1,0 +1,370 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/screen"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false">
+        <LinearLayout
+            android:id="@+id/content"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="20dp"
+            android:paddingTop="16dp"
+            android:paddingBottom="28dp">
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:baselineAligned="true">
+                <TextView
+                    style="@style/Label"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:text="@string/app_name"
+                    android:layout_weight="1"
+                    android:fontFamily="sans-serif-medium" />
+                <TextView
+                    android:id="@+id/step"
+                    style="@style/Text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+            <TextView
+                android:id="@+id/title"
+                style="@style/Title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:accessibilityLiveRegion="polite" />
+            <LinearLayout
+                android:id="@+id/unpaired"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+                <TextView
+                    style="@style/Label"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/intro"
+                    android:layout_marginTop="8dp"
+                    android:lineSpacingMultiplier="1.15" />
+                <io.github.wicolian.pingthrough.RouteView
+                    android:id="@+id/startRoute"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="32dp">
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/beside_line"
+                        android:orientation="vertical">
+                        <TextView
+                            style="@style/Label"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/step_1"
+                            android:fontFamily="sans-serif-medium" />
+                        <TextView
+                            style="@style/Exact"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/step_1_command"
+                            android:layout_marginTop="8dp"
+                            android:background="@drawable/button_plain"
+                            android:padding="14dp"
+                            android:textIsSelectable="true" />
+                    </LinearLayout>
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/beside_line"
+                        android:layout_marginTop="32dp"
+                        android:orientation="vertical">
+                        <TextView
+                            style="@style/Label"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/step_2"
+                            android:fontFamily="sans-serif-medium" />
+                        <TextView
+                            style="@style/Text"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/step_2_text"
+                            android:layout_marginTop="2dp"
+                            android:textSize="15sp" />
+                        <EditText
+                            android:id="@+id/paste"
+                            style="@style/Exact"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:background="@drawable/field"
+                            android:contentDescription="@string/paste_label"
+                            android:hint="@string/paste_hint"
+                            android:importantForAutofill="no"
+                            android:inputType="textUri|textNoSuggestions"
+                            android:minHeight="52dp"
+                            android:paddingHorizontal="14dp"
+                            android:textColorHint="@color/quiet" />
+                        <Button
+                            android:id="@+id/pasteContinue"
+                            style="@style/Button.Main"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:enabled="false"
+                            android:text="@string/paste_continue"
+                            android:layout_marginTop="12dp" />
+                    </LinearLayout>
+                </io.github.wicolian.pingthrough.RouteView>
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/setup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+                <io.github.wicolian.pingthrough.RouteView
+                    android:id="@+id/setupRoute"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/daily"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+                <io.github.wicolian.pingthrough.RouteView
+                    android:id="@+id/route"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp">
+                    <TextView
+                        style="@style/Label"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/route_phone"
+                        android:layout_marginStart="@dimen/beside_line" />
+                    <TextView
+                        style="@style/Text"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/route_filter"
+                        android:layout_marginStart="@dimen/beside_line"
+                        android:layout_marginTop="16dp" />
+                    <TextView
+                        android:id="@+id/host"
+                        style="@style/Exact"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/beside_line"
+                        android:layout_marginTop="16dp"
+                        android:textSize="17sp"
+                        android:textIsSelectable="true" />
+                </io.github.wicolian.pingthrough.RouteView>
+                <LinearLayout
+                    android:id="@+id/actions"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp">
+                    <Button
+                        android:id="@+id/pause"
+                        style="@style/Button.Plain"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginEnd="6dp"
+                        android:text="@string/pause" />
+                    <Button
+                        android:id="@+id/test"
+                        style="@style/Button.Plain"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="6dp"
+                        android:text="@string/test" />
+                </LinearLayout>
+                <TextView
+                    android:id="@+id/testResult"
+                    style="@style/Text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:visibility="gone"
+                    android:accessibilityLiveRegion="polite" />
+                <LinearLayout
+                    android:id="@+id/needs"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+                    <TextView
+                        style="@style/Heading"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/needs_title" />
+                    <LinearLayout
+                        android:id="@+id/needsList"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/hidden"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+                    <TextView
+                        style="@style/Heading"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/hidden_title" />
+                    <TextView
+                        style="@style/Text"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/hidden_text" />
+                    <Button
+                        android:id="@+id/hiddenShow"
+                        style="@style/Button.Plain"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/hidden_show"
+                        android:layout_marginTop="12dp" />
+                    <LinearLayout
+                        android:id="@+id/hiddenHow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+                        <TextView
+                            style="@style/Text"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/hidden_adb"
+                            android:layout_marginTop="16dp"
+                            android:textColor="@color/ink" />
+                        <TextView
+                            style="@style/Exact"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/hidden_command"
+                            android:layout_marginTop="8dp"
+                            android:textSize="13sp"
+                            android:background="@drawable/button_plain"
+                            android:padding="12dp"
+                            android:textIsSelectable="true" />
+                        <Button
+                            android:id="@+id/copyCommand"
+                            style="@style/Button.Plain"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/copy_command"
+                            android:layout_marginTop="8dp" />
+                        <TextView
+                            style="@style/Text"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/hidden_enhanced"
+                            android:layout_marginTop="24dp"
+                            android:textColor="@color/ink" />
+                        <Button
+                            android:id="@+id/enhanced"
+                            style="@style/Button.Plain"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/open_enhanced"
+                            android:layout_marginTop="8dp" />
+                    </LinearLayout>
+                </LinearLayout>
+                <TextView
+                    style="@style/Heading"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/history_title" />
+                <TextView
+                    android:id="@+id/historyNote"
+                    style="@style/Text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+                <LinearLayout
+                    android:id="@+id/history"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:layout_marginTop="8dp" />
+                <Button
+                    android:id="@+id/historyAll"
+                    style="@style/Button.Quiet"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="-12dp" />
+                <TextView
+                    style="@style/Heading"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/sent_title" />
+                <TextView
+                    style="@style/Label"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/sent_codes"
+                    android:layout_marginTop="8dp" />
+                <TextView
+                    style="@style/Text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/sent_codes_text" />
+                <TextView
+                    style="@style/Label"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/whole_title"
+                    android:layout_marginTop="16dp" />
+                <TextView
+                    android:id="@+id/wholeText"
+                    style="@style/Text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+                <Button
+                    android:id="@+id/chooseApps"
+                    style="@style/Button.Plain"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/choose_apps"
+                    android:layout_marginTop="8dp" />
+                <LinearLayout
+                    android:id="@+id/skipped"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+                    <TextView
+                        style="@style/Heading"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/skipped_title" />
+                    <LinearLayout
+                        android:id="@+id/skippedList"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </LinearLayout>
+                <Button
+                    android:id="@+id/unpair"
+                    style="@style/Button.Quiet"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/unpair"
+                    android:layout_marginTop="32dp"
+                    android:layout_marginStart="-12dp"
+                    android:textColor="@color/failed" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</FrameLayout>

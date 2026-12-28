@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">pingthrough</string>
+
+    <string name="intro">Then your own AI agents can use the sign-in codes this phone gets.</string>
+    <string name="step_1">On your server, run</string>
+    <string name="step_1_command">pingthrough add phone</string>
+    <string name="step_2">On this phone, open the page it shows</string>
+    <string name="start_title">Connect this phone to your server</string>
+    <string name="step_2_text">Tap “Open in the app” there. Or paste the link here:</string>
+    <string name="paste_hint">https://…/p/…</string>
+    <string name="paste_label">Link from your server</string>
+    <string name="paste_continue">Continue</string>
+
+    <string name="pair_title">Connect to a server</string>
+    <string name="pair_question">Send sign-in codes from this phone to this server?</string>
+    <string name="pair_text">Connect only if this is your own server and you opened this link yourself. Whoever runs the server can read the codes.\n\nYou can pause or unpair at any time.</string>
+    <string name="pair_replace_title">Replace your server?</string>
+    <string name="pair_replace_text">This phone now sends to %1$s. If you continue, it stops that and sends to the server above.\n\nDo this only if it is your own server and you opened this link yourself. Whoever runs the server can read the codes.</string>
+    <string name="pair_bad_title">This link does not work</string>
+    <string name="pair_bad_text">A pingthrough link starts with https:// and ends with a long secret. Copy the whole link from your server and try again.</string>
+    <string name="pair_not_pingthrough">%1$s answered, but not like a pingthrough server (status %2$d).</string>
+    <string name="connect">Connect</string>
+    <string name="connecting">Connecting…</string>
+    <string name="replace">Replace</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="unreachable">Could not reach %1$s. Check that the server is running and that this phone is online.</string>
+    <string name="link_removed">%1$s does not know this link. It may have been removed. Make a new one on your server.</string>
+
+    <string name="status_on">On</string>
+    <string name="status_paused">Paused</string>
+    <string name="setup_title">Let it read your codes</string>
+    <string name="setup_step">Step %1$d of %2$d</string>
+    <string name="setup_connected">Connected to %1$s</string>
+    <string name="setup_test">See it arrive</string>
+    <string name="setup_test_why">Sends a made-up code to your server.</string>
+    <string name="setup_last">One last check</string>
+    <string name="setup_works">It works</string>
+    <string name="skip">Skip</string>
+    <string name="status_off">Not sending</string>
+    <string name="route_phone">This phone</string>
+    <string name="route_filter">Messages about banks, cards, payments, tax, ID or trading stay on this phone.</string>
+    <string name="pause">Pause</string>
+    <string name="resume">Resume</string>
+    <string name="test">Send a test</string>
+    <string name="test_sending">Sending…</string>
+    <string name="test_kept">%1$s has the test code %2$d.</string>
+    <string name="test_other">%1$s answered, but did not keep the test code (status %2$d).</string>
+
+    <string name="needs_title">Android needs your OK</string>
+    <string name="skipped_title">You skipped</string>
+    <string name="need_show">Show when it is on</string>
+    <string name="need_show_why">A small notification stays while codes are sent. No notification, no sending.</string>
+    <string name="need_sms">Read new text messages</string>
+    <string name="need_sms_why">For codes that come by SMS. Only new messages, never old ones.</string>
+    <string name="need_read">Read notifications</string>
+    <string name="need_read_why">For codes from mail and chat apps.</string>
+    <string name="need_battery">Run while the phone sleeps</string>
+    <string name="need_battery_why">Some phones stop apps to save battery. Skip it if codes arrive without it.</string>
+    <string name="allow">Allow</string>
+    <string name="open_settings">Open settings</string>
+    <string name="restricted">Android blocks this for apps that are not from a store. To allow it:\n\n1. Open App info.\n2. Tap the three dots at the top right.\n3. Tap “Allow restricted settings”.\n4. Come back here and tap “%1$s”.</string>
+    <string name="refused">Android does not ask again. Open App info, then Permissions, then SMS, and allow it there.</string>
+    <string name="app_info">App info</string>
+
+    <string name="hidden_title">Android hid a code</string>
+    <string name="hidden_text">A message came, but Android showed pingthrough only “Sensitive notification content hidden”. There are two ways to change that.</string>
+    <string name="hidden_show">Show me how</string>
+    <string name="hidden_adb">With a computer that has adb. Run this, then open pingthrough again:</string>
+    <string name="hidden_command">adb shell appops set io.github.wicolian.pingthrough RECEIVE_SENSITIVE_NOTIFICATIONS allow</string>
+    <string name="copy_command">Copy command</string>
+    <string name="hidden_enhanced">Without a computer. Turn off “Enhanced notifications”. That also turns off suggested replies, and every app with notification access can then see codes.</string>
+    <string name="open_enhanced">Open that setting</string>
+
+    <string name="sent_title">What is sent</string>
+    <string name="sent_codes">Sign-in codes</string>
+    <string name="sent_codes_text">The message with the code, from any app.</string>
+    <string name="whole_title">Whole notifications</string>
+    <string name="whole_none">Off. You can pick apps whose notifications are all sent.</string>
+    <plurals name="whole_some">
+        <item quantity="one">Everything from %d app you picked.</item>
+        <item quantity="other">Everything from %d apps you picked.</item>
+    </plurals>
+    <string name="whole_server_codes_only">Off. Your server keeps codes only. To change that, run “pingthrough keep all” on it.</string>
+    <string name="choose_apps">Choose apps</string>
+
+    <string name="apps_title">Whole notifications</string>
+    <string name="apps_text">Everything the apps you tick show in a notification goes to your server. That can include private chats.</string>
+    <string name="apps_stays">Stays on this phone</string>
+    <string name="done">Done</string>
+
+    <string name="history_title">Last messages</string>
+    <string name="history_empty">Nothing yet. Ask any site for a sign-in code, and it shows up here.</string>
+    <string name="history_all">Show all %1$d</string>
+    <string name="history_note">The messages themselves are not saved.</string>
+    <string name="result_kept">Arrived</string>
+    <string name="result_duplicate">Sent already</string>
+    <string name="result_not_kept">Not kept</string>
+    <string name="result_held_back">Stayed on phone</string>
+    <string name="result_hidden">Hidden by Android</string>
+    <string name="result_failed">Did not arrive</string>
+
+    <string name="unpair">Unpair</string>
+    <string name="unpair_title">Unpair from %1$s?</string>
+    <string name="unpair_text">This phone stops sending and forgets the server. Your server keeps the old link until you remove it there.</string>
+
+    <string name="channel">Sending to your server</string>
+    <string name="sending_to">Sending to %1$s</string>
+    <string name="mode_codes">Sign-in codes only</string>
+    <plurals name="mode_apps">
+        <item quantity="one">Sign-in codes, and everything from %d app</item>
+        <item quantity="other">Sign-in codes, and everything from %d apps</item>
+    </plurals>
+    <string name="paused_title">Paused</string>
+    <string name="paused_text">Nothing is sent to your server.</string>
+</resources>

@@ -1,0 +1,67 @@
+package io.github.wicolian.pingthrough
+
+import android.content.Context
+import android.content.SharedPreferences
+
+/** One line of the on-screen history. There is no field for the message on purpose. */
+class Entry(val time: Long, val app: String, val result: Result)
+
+enum class Result(val label: Int, val color: Int) {
+    KEPT(R.string.result_kept, R.color.ink),
+    DUPLICATE(R.string.result_duplicate, R.color.quiet),
+    NOT_KEPT(R.string.result_not_kept, R.color.quiet),
+    HELD_BACK(R.string.result_held_back, R.color.held),
+    HIDDEN(R.string.result_hidden, R.color.held),
+    FAILED(R.string.result_failed, R.color.failed),
+}
+
+/** Everything the app remembers: the link, the choices, and the last results. Never a message. */
+class Store(context: Context) {
+    val prefs: SharedPreferences = context.applicationContext.getSharedPreferences("pingthrough", Context.MODE_PRIVATE)
+
+    val link: Link? get() = prefs.getString("url", null)?.let { Link.parse(it, BuildConfig.DEBUG) }
+
+    var paused: Boolean
+        get() = prefs.getBoolean("paused", false)
+        set(value) = prefs.edit().putBoolean("paused", value).apply()
+
+    /** The person went through the setup to its end. */
+    var setUp: Boolean
+        get() = prefs.getBoolean("setUp", false)
+        set(value) = prefs.edit().putBoolean("setUp", value).apply()
+
+    /** What the person chose not to allow during the setup, by name of [Need]. */
+    var skipped: Set<String>
+        get() = prefs.getStringSet("skipped", emptySet())!!.toSet()
+        set(value) = prefs.edit().putStringSet("skipped", value).apply()
+
+    /** The server keeps whole notifications too. It says so in its answer to a link check. */
+    var serverKeepsAll: Boolean
+        get() = prefs.getBoolean("keepAll", false)
+        set(value) = prefs.edit().putBoolean("keepAll", value).apply()
+
+    /** Package names of the apps whose whole notifications are sent. */
+    var wholeApps: Set<String>
+        get() = prefs.getStringSet("wholeApps", emptySet())!!.toSet()
+        set(value) = prefs.edit().putStringSet("wholeApps", value).apply()
+
+    /** A new server starts with the safest choices: codes only, no apps. */
+    fun pair(link: Link, keepsAll: Boolean) =
+        prefs.edit().clear().putString("url", link.url).putBoolean("keepAll", keepsAll).apply()
+
+    fun unpair() = prefs.edit().clear().apply()
+
+    val history: List<Entry>
+        get() = prefs.getString("history", "")!!.lines().mapNotNull { line ->
+            val part = line.split('\t')
+            val result = Result.entries.find { it.name == part.getOrNull(1) }
+            if (part.size == 3 && result != null) Entry(part[0].toLong(), part[2], result) else null
+        }
+
+    @Synchronized
+    fun remember(app: String, result: Result) {
+        val line = "${System.currentTimeMillis()}\t$result\t${app.replace(Regex("\\s"), " ").take(40)}"
+        val old = prefs.getString("history", "")!!.lines().filter { it.isNotEmpty() }
+        prefs.edit().putString("history", (listOf(line) + old).take(30).joinToString("\n")).apply()
+    }
+}
