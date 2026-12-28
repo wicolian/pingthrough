@@ -8,35 +8,128 @@ fn sounds() -> V {
  }
     out
 }
-async fn read(req: Request) -> Result<(Map, Option<Vec<u8>>)> {
+const METADATA: usize = 64 * 1024;
+const FILE: usize = 5 * 1024 * 1024;
+const ENCODED: usize = 8 * 1024 * 1024;
+const LARGE: StatusCode = StatusCode::PAYLOAD_TOO_LARGE;
+const BAD: StatusCode = StatusCode::BAD_REQUEST;
+
+// The token may be inside the last form field. Bound work before authentication.
+async fn read(req: Request, allow_file: bool) -> Result<(Map, Option<Vec<u8>>), StatusCode> {
+    use futures_util::StreamExt;
     let mut q = query(req.uri().query().unwrap_or_default());
-    let mut file = None;
     let kind = header(req.headers(), "content-type").to_owned();
     if kind.starts_with("multipart/form-data") {
-        let mut form = Multipart::from_request(req, &()).await?;
-        while let Some(f) = form.next_field().await? {
-            let k = f.name().unwrap_or("").to_string();
-            if k == "attachment" {
+        // Count framing and part headers too, including chunked requests.
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let total = Arc::new(AtomicUsize::new(0));
+        let count = total.clone();
+        let req = req.map(|body| {
+            Body::from_stream(body.into_data_stream().inspect(move |chunk| {
+                if let Ok(data) = chunk {
+                    count.fetch_add(data.len(), Ordering::Relaxed);
+                }
+            }))
+        });
+        let mut file = None;
+        let mut remaining = METADATA;
+        let mut form = Multipart::from_request(req, &()).await.map_err(|_| BAD)?;
+        while let Some(mut f) = form.next_field().await.map_err(|_| BAD)? {
+            let name = f.name().ok_or(BAD)?.to_string();
+            remaining = remaining.checked_sub(name.len() + 1).ok_or(LARGE)?;
+            let upload = allow_file && name == "attachment";
+            let limit = if upload { FILE } else { remaining };
+            let mut bytes = Vec::new();
+            while let Some(chunk) = f.chunk().await.map_err(|_| BAD)? {
+                if bytes.len() + chunk.len() > limit {
+                    return Err(LARGE);
+                }
+                bytes.extend_from_slice(&chunk);
+            }
+            if upload {
+                if file.is_some() {
+                    return Err(BAD);
+                }
                 q.insert(
                     "filename".into(),
                     f.file_name().unwrap_or("image.jpg").into(),
                 );
-                file = Some(f.bytes().await?.to_vec());
+                file = Some(bytes);
             } else {
-                q.insert(k, f.text().await?);
+                remaining -= bytes.len();
+                q.insert(name, String::from_utf8(bytes).map_err(|_| BAD)?);
             }
         }
-    } else {
-        let b = axum::body::to_bytes(req.into_body(), 8 * 1024 * 1024).await?;
-        if !b.is_empty() && kind.starts_with("application/json") {
-            q.extend(ntfy::fields(&serde_json::from_slice(&b)?))
-        } else {
-            q.extend(query(std::str::from_utf8(&b)?))
+        if total.load(Ordering::Relaxed) > METADATA + file.as_ref().map_or(0, Vec::len) {
+            return Err(LARGE);
         }
-        if let Some(raw) = q.get("attachment_base64") {
-            file = Some(STANDARD.decode(raw)?)
+        return Ok((q, file));
+    }
+
+    // JSON and form clients can include an inline base64 attachment. Its field
+    // must start within the metadata budget before we accept a larger body.
+    let json = kind.starts_with("application/json");
+    let mut stream = req.into_body().into_data_stream();
+    let mut bytes = Vec::new();
+    let mut limit = METADATA;
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|_| BAD)?;
+        if bytes.len() + chunk.len() > ENCODED {
+            return Err(LARGE);
+        }
+        bytes.extend_from_slice(&chunk);
+        if bytes.len() > limit {
+            if !allow_file {
+                return Err(LARGE);
+            }
+            let prefix = &bytes[..METADATA];
+            let attachment = if json {
+                static KEY: std::sync::LazyLock<regex::bytes::Regex> =
+                    std::sync::LazyLock::new(|| {
+                        regex::bytes::Regex::new(r#""attachment_base64"\s*:\s*""#).unwrap()
+                    });
+                KEY.is_match(prefix)
+            } else {
+                prefix
+                    .split(|b| *b == b'&')
+                    .any(|f| f.starts_with(b"attachment_base64="))
+            };
+            if !attachment {
+                return Err(LARGE);
+            }
+            limit = ENCODED;
         }
     }
+    let mut fields = if json && !bytes.is_empty() {
+        ntfy::fields(&serde_json::from_slice(&bytes).map_err(|_| BAD)?)
+    } else {
+        query(std::str::from_utf8(&bytes).map_err(|_| BAD)?)
+    };
+    let raw = fields.remove("attachment_base64");
+    let file_size = if json {
+        raw.as_ref().map_or(0, String::len)
+    } else {
+        bytes
+            .split(|b| *b == b'&')
+            .filter_map(|f| f.strip_prefix(b"attachment_base64="))
+            .next_back()
+            .map_or(0, |value| value.len())
+    };
+    if bytes.len().saturating_sub(file_size) > METADATA {
+        return Err(LARGE);
+    }
+    let file = match raw {
+        Some(payload) if allow_file => {
+            let blob = STANDARD.decode(payload).map_err(|_| BAD)?;
+            if blob.len() > FILE {
+                return Err(LARGE);
+            }
+            Some(blob)
+        }
+        Some(_) => return Err(BAD),
+        None => None,
+    };
+    q.extend(fields);
     Ok((q, file))
 }
 fn groups(db: &Connection, app: &str, route: &str, post: bool, q: &Map) -> Result<V> {
@@ -48,10 +141,15 @@ fn groups(db: &Connection, app: &str, route: &str, post: bool, q: &Map) -> Resul
     let parts = route.split('/').collect::<Vec<_>>();
     let mut result = json!({});
     let val = |k: &str| q.get(k).map_or("", String::as_str);
+    let valid_name = || !val("name").trim().is_empty() && val("name").chars().count() <= 100;
     match parts.as_slice() {
         ["groups"] if post => {
             let group = id(30);
-            ensure!(!val("name").is_empty(), "name");
+            ensure!(valid_name(), "name");
+            ensure!(
+                all.as_object().is_some_and(|groups| groups.len() < 100),
+                "group limit"
+            );
             all[&group] = json!({"name":val("name"),"users":[]});
             result["group"] = json!(group);
         }
@@ -73,8 +171,17 @@ fn groups(db: &Connection, app: &str, route: &str, post: bool, q: &Map) -> Resul
                     && (val("device").is_empty() || m["device"] == val("device"))
             };
             match *op {
-                "rename" => group["name"] = json!(val("name")),
+                "rename" => {
+                    ensure!(valid_name(), "name");
+                    group["name"] = json!(val("name"));
+                }
                 "add_user" => {
+                    ensure!(
+                        members.len() < 50
+                            && val("memo").chars().count() <= 200
+                            && val("device").len() <= 64,
+                        "member limit"
+                    );
                     ensure!(!config()["recipients"][val("user")].is_null(), "user");
                     members.push(json!({"user":val("user"),"device":q.get("device"),"memo":val("memo"),"disabled":false}));
                 }
@@ -278,7 +385,7 @@ fn message(h: &Hub, app: &str, targets: V, q: &Map, file: Option<Vec<u8>>) -> Re
     );
     let mut v = json!({"event":"message","id":id(12),"topic":"pushover","priority":p+3,"time":now(),"timestamp":number("timestamp",now())?,"expires":now()+ttl,"message":val("message"),"title":val("title"),"click":val("url"),"url_title":val("url_title"),"sound":val("sound"),"html":stream::yes(val("html")),"monospace":stream::yes(val("monospace")),"_devices":targets,"_app":app});
     if let Some(bytes) = &file {
-        ensure!(bytes.len() <= 5242880, "file");
+        ensure!(bytes.len() <= FILE, "file");
         ntfy::upload(
             &mut v,
             q.get("filename").map_or("image.jpg", String::as_str),
@@ -369,8 +476,19 @@ pub async fn handle(State(h): State<Hub>, req: Request) -> Response {
     if !post && req.method() != "GET" {
         return failure();
     }
-    let Ok((q, file)) = read(req).await else {
-        return failure();
+    static READERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+    let (q, file) = if post {
+        let Ok(_permit) = READERS.try_acquire() else {
+            return err(429, "too many uploads");
+        };
+        match tokio::time::timeout(Duration::from_secs(10), read(req, route == "messages")).await {
+            Err(_) => return err(408, "upload timeout"),
+            Ok(Err(LARGE)) => return err(413, "too big"),
+            Ok(Err(_)) => return failure(),
+            Ok(Ok(input)) => input,
+        }
+    } else {
+        (query(req.uri().query().unwrap_or_default()), None)
     };
     let app = digest(q.get("token").map_or("", String::as_str));
     if config()["apps"][&app] != true {

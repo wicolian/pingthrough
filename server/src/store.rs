@@ -8,7 +8,7 @@ pub fn open() -> Result<Connection> {
         fs::Permissions::from_mode(0o600),
     )?;
     if ready(&db) {
-        db.pragma_update(None, "journal_mode", "WAL")?;
+        init(&db)?;
     }
     Ok(db)
 }
@@ -16,17 +16,31 @@ fn ready(db: &Connection) -> bool {
     db.table_exists(None, "messages").unwrap_or(false)
 }
 pub fn init(db: &Connection) -> Result<()> {
-    if ready(db) {
+    if db.table_exists(None, "message_usage")? {
         return Ok(());
     }
     db.pragma_update(None, "journal_mode", "WAL")?;
     db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS messages(
+        "BEGIN IMMEDIATE;
+ CREATE TABLE IF NOT EXISTS messages(
  id TEXT PRIMARY KEY,topic TEXT,seq TEXT,due INTEGER,expires INTEGER,
  sent INTEGER,body TEXT,upload BLOB);
  CREATE INDEX IF NOT EXISTS pending ON messages(sent,due);
  CREATE INDEX IF NOT EXISTS expiry ON messages(expires);
- CREATE TABLE IF NOT EXISTS state(key TEXT PRIMARY KEY,value TEXT,expires INTEGER);",
+ CREATE TABLE IF NOT EXISTS state(key TEXT PRIMARY KEY,value TEXT,expires INTEGER);
+ CREATE TABLE IF NOT EXISTS message_usage(
+    singleton INTEGER PRIMARY KEY CHECK(singleton=1), bytes INTEGER NOT NULL);
+ INSERT OR IGNORE INTO message_usage SELECT 1,coalesce(sum(octet_length(body)),0) FROM messages;
+ CREATE TRIGGER IF NOT EXISTS message_added AFTER INSERT ON messages BEGIN
+    UPDATE message_usage SET bytes=bytes+coalesce(octet_length(new.body),0);
+ END;
+ CREATE TRIGGER IF NOT EXISTS message_removed AFTER DELETE ON messages BEGIN
+    UPDATE message_usage SET bytes=bytes-coalesce(octet_length(old.body),0);
+ END;
+ CREATE TRIGGER IF NOT EXISTS message_edited AFTER UPDATE OF body ON messages BEGIN
+    UPDATE message_usage SET bytes=bytes+coalesce(octet_length(new.body),0)-coalesce(octet_length(old.body),0);
+ END;
+ COMMIT;",
     )?;
     Ok(())
 }
@@ -55,21 +69,54 @@ pub fn message(db: &Connection, id: &str) -> Result<V> {
     )?;
     Ok(serde_json::from_str(&raw)?)
 }
+// Invalid cached data must not roll back the next scheduled delivery or
+// prevent unrelated topics from replaying. Propagate SQL errors separately.
+fn read_messages(
+    db: &Connection,
+    sql: &str,
+    args: impl rusqlite::Params,
+    max_bytes: usize,
+) -> Result<Vec<V>> {
+    let mut messages = Vec::new();
+    let mut invalid = Vec::new();
+    let mut size = 0;
+    {
+        let mut statement = db.prepare(sql)?;
+        let mut rows = statement.query(args)?;
+        while let Some(row) = rows.next()? {
+            let value = row.get_ref(1)?;
+            let raw = value.as_bytes().unwrap_or_default();
+            let Ok(message) = serde_json::from_slice::<V>(raw) else {
+                invalid.push(row.get::<_, i64>(0)?);
+                continue;
+            };
+            if !message.is_object() || !message["id"].is_string() || !message["topic"].is_string() {
+                invalid.push(row.get::<_, i64>(0)?);
+                continue;
+            }
+            size += raw.len();
+            if size > max_bytes {
+                break;
+            }
+            messages.push(message);
+        }
+    }
+    for rowid in invalid {
+        db.execute("DELETE FROM messages WHERE rowid=?", [rowid])?;
+    }
+    Ok(messages)
+}
 pub fn replay(db: &Connection, scheduled: bool) -> Result<Vec<V>> {
     if !ready(db) {
         return Ok(vec![]);
     }
-    let mut stmt=db.prepare("SELECT body FROM messages WHERE expires>? AND (sent=1 OR ?) ORDER BY due DESC,rowid DESC LIMIT 10000")?;
-    let mut out = vec![];
-    let mut size = 0;
-    for row in stmt.query_map(params![now(), scheduled], |r| r.get::<_, String>(0))? {
-        let raw = row?;
-        size += raw.len();
-        if size > 10_000_000 {
-            break;
-        }
-        out.push(serde_json::from_str(&raw)?);
-    }
+    let mut out = read_messages(
+        db,
+        "SELECT rowid,body FROM messages WHERE expires>? AND (sent=1 OR ?)
+         ORDER BY due DESC,rowid DESC LIMIT 10000",
+        params![now(), scheduled],
+        10_000_000,
+    )?;
     out.reverse();
     Ok(out)
 }
@@ -98,6 +145,14 @@ pub fn publish(h: &Hub, v: V, file: Option<Vec<u8>>, cache: bool) -> Result<V> {
                 params![topic, seq],
             )?;
         }
+        // Keep the count in the same transaction as replacement and expiry.
+        // octet_length counts encoded bytes, including multibyte text.
+        let body = v.to_string();
+        let used: i64 = tx.query_row("SELECT bytes FROM message_usage", [], |r| r.get(0))?;
+        ensure!(
+            used + body.len() as i64 <= 100_000_000,
+            "message storage full"
+        );
         if let Some(bytes) = &file {
             let usage: i64 = tx.query_row(
                 "SELECT coalesce(sum(length(upload)),0) FROM messages",
@@ -118,7 +173,7 @@ pub fn publish(h: &Hub, v: V, file: Option<Vec<u8>>, cache: bool) -> Result<V> {
                 due,
                 v["expires"].as_i64(),
                 sent,
-                v.to_string(),
+                body,
                 file
             ],
         )?;
@@ -153,14 +208,12 @@ fn tick(h: &Hub) -> Result<Vec<V>> {
     let tx = db.transaction()?;
     tx.execute("DELETE FROM messages WHERE expires<=?", [t])?;
     tx.execute("DELETE FROM state WHERE expires<=?", [t])?;
-    let mut due = vec![];
-    {
-        let mut stmt =
-            tx.prepare("SELECT body FROM messages WHERE sent=0 AND due<=? ORDER BY due,rowid")?;
-        for row in stmt.query_map([t], |r| r.get::<_, String>(0))? {
-            due.push(serde_json::from_str(&row?)?)
-        }
-    }
+    let mut due = read_messages(
+        &tx,
+        "SELECT rowid,body FROM messages WHERE sent=0 AND due<=? ORDER BY due,rowid",
+        [t],
+        usize::MAX,
+    )?;
     tx.execute("UPDATE messages SET sent=1 WHERE sent=0 AND due<=?", [t])?;
     pushover::tick(h, &tx, &mut due)?;
     tx.commit()?;

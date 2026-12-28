@@ -151,3 +151,24 @@ Only a matching yes returns exit 0 for ask. Errors return 1, no returns 2,
 timeout returns 3 and a choice returns 4. A receipt or action never grants permission.
 The limits are five open questions, twenty recent results, 500 characters per question,
 two to four distinct choices and one hour maximum wait.
+
+## Resource limits
+
+A rendered template field and each intermediate value must fit in 4,096 UTF-8 bytes.
+A pipeline supports eight filters. Action objects retain only protocol fields. Headers
+and broadcast extras must be flat maps of strings. The gateway delivers once per target
+topic in each Matrix request.
+
+The cache allows 100,000,000 bytes of serialized messages plus a separate 100,000,000
+bytes of uploaded files. These are logical payload budgets. SQLite indexes, delivery
+state and the write-ahead log need additional disk space. The first startup over an
+existing database counts stored messages without deleting them. If already over the
+limit, free capacity through expiry before publishing again. Unreadable message rows
+are discarded on replay or scheduled delivery.
+
+Pushover accepts four concurrent POST bodies with a ten-second deadline. Metadata
+including multipart framing is limited to 64 KiB. Send one attachment up to 5 MiB,
+with an 8 MiB wire limit for encoded requests. For inline base64, put the attachment
+field name within the first 64 KiB. Each application has up to 100 groups of 50
+members each. Group names allow 100 characters and memos 200. Incoming WebSocket
+frames and messages are limited to 64 KiB.

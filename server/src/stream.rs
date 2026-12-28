@@ -141,7 +141,8 @@ pub async fn subscribe(
         let Ok(ws) = WebSocketUpgrade::from_request_parts(&mut parts, &()).await else {
             return err(400, "websocket upgrade required");
         };
-        return ws.on_upgrade(move |mut socket| async move {
+        // These streams send events. Clients need only send control frames.
+        return ws.max_frame_size(65536).max_message_size(65536).on_upgrade(move |mut socket| async move {
             pin_mut!(body);
             loop {
                 tokio::select! {

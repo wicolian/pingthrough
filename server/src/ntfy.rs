@@ -98,6 +98,36 @@ fn actions(raw: &str) -> Result<V> {
     };
     ensure!(list.len() <= 3, "too many actions");
     for a in &mut list {
+        // Do not persist arbitrary JSON subtrees. The stored envelope itself
+        // adds nesting, so even parseable input may otherwise break replay.
+        let fields = a
+            .as_object_mut()
+            .ok_or_else(|| anyhow::anyhow!("action object required"))?;
+        fields.retain(|k, _| {
+            matches!(
+                k.as_str(),
+                "action"
+                    | "label"
+                    | "url"
+                    | "method"
+                    | "body"
+                    | "intent"
+                    | "value"
+                    | "headers"
+                    | "extras"
+                    | "clear"
+            )
+        });
+        for (name, value) in fields {
+            let valid = match name.as_str() {
+                "headers" | "extras" => value
+                    .as_object()
+                    .is_some_and(|map| map.values().all(V::is_string)),
+                "clear" => value.is_boolean(),
+                _ => value.is_string(),
+            };
+            ensure!(valid, "invalid action field");
+        }
         ensure!(!s(a, "label").is_empty(), "missing label");
         match s(a, "action") {
             "view" | "http" => ensure!(push::safe_link(s(a, "url")), "invalid link"),
@@ -110,9 +140,12 @@ fn actions(raw: &str) -> Result<V> {
     Ok(json!(list))
 }
 fn render(pattern: &str, data: &V) -> Result<String> {
+    const LIMIT: usize = 4096;
+    const MAX_FILTERS: usize = 8;
     let mut out = String::new();
     let mut tail = pattern;
     while let Some((prefix, rest)) = tail.split_once("{{") {
+        ensure!(prefix.len() <= LIMIT - out.len(), "too big");
         out += prefix;
         let (expr, after) = rest
             .split_once("}}")
@@ -128,6 +161,9 @@ fn render(pattern: &str, data: &V) -> Result<String> {
         {
             field = &field[k]
         }
+        if let Some(text) = field.as_str() {
+            ensure!(text.len() <= LIMIT, "too big");
+        }
         let mut value = if field.is_null() {
             String::new()
         } else {
@@ -136,19 +172,23 @@ fn render(pattern: &str, data: &V) -> Result<String> {
                 .map(str::to_owned)
                 .unwrap_or_else(|| field.to_string())
         };
-        for f in parts {
+        ensure!(value.len() <= LIMIT, "too big");
+        for (i, f) in parts.enumerate() {
+            ensure!(i < MAX_FILTERS, "too many template filters");
             value = match f {
                 "upper" => value.to_uppercase(),
                 "lower" => value.to_lowercase(),
                 "trim" => value.trim().into(),
                 "quote" => json!(value).to_string(),
                 _ => bail!("unknown function"),
-            }
+            };
+            ensure!(value.len() <= LIMIT, "too big");
         }
+        ensure!(value.len() <= LIMIT - out.len(), "too big");
         out += &value;
-        ensure!(out.len() <= 4096, "too big");
         tail = after;
     }
+    ensure!(tail.len() <= LIMIT - out.len(), "too big");
     Ok(out + tail)
 }
 pub fn filename(name: &str) -> bool {
@@ -280,6 +320,7 @@ fn matrix(h: &Hub, who: &str, data: &V) -> Result<V> {
         base.starts_with("https://") && targets.len() <= 32,
         "invalid gateway targets"
     );
+    let mut seen = std::collections::HashSet::new();
     for d in targets {
         let key = s(d, "pushkey");
         let topic = key
@@ -293,6 +334,9 @@ fn matrix(h: &Hub, who: &str, data: &V) -> Result<V> {
         let mut target = d.clone();
         if !target.is_object() || !valid(topic) {
             rejected.push(key);
+            continue;
+        }
+        if !seen.insert(topic) {
             continue;
         }
         target["pushkey"] = json!(format!("{base}{topic}"));
