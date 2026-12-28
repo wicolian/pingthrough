@@ -9,7 +9,10 @@ mkdir -p "$ANDROID_AVD_HOME"
 if [ ! -w /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
 tools=$(ls -d "$ANDROID_HOME"/cmdline-tools/latest/bin)
 set +o pipefail # "yes" ends with a broken pipe
-yes | "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
+for _ in 1 2 3; do # now and then the download arrives broken
+  if yes | "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null; then break; fi
+  sleep 10
+done
 set -o pipefail
 echo no | "$tools/avdmanager" create avd --force --name test --package "$image" --device pixel_7
 # Older command-line tools write target=android-0 for Android 17. The emulator then picks a wrong graphics

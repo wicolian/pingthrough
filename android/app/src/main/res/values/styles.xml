@@ -1,79 +1,132 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <style name="App" parent="Base">
-        <item name="android:windowBackground">@color/paper</item>
-        <item name="android:statusBarColor">@color/paper</item>
-        <item name="android:navigationBarColor">@color/paper</item>
-        <item name="android:colorAccent">@color/signal</item>
+        <item name="android:windowBackground">@color/sky</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:colorAccent">@color/ink</item>
         <item name="android:textColorPrimary">@color/ink</item>
-        <item name="android:textColorSecondary">@color/quiet</item>
+        <item name="android:textColorSecondary">@color/sub</item>
+        <item name="android:colorControlHighlight">@color/press</item>
         <item name="android:alertDialogTheme">@style/Dialog</item>
+        <item name="android:popupMenuStyle">@style/Menu</item>
+        <item name="android:textAppearanceLargePopupMenu">@style/MenuText</item>
+    </style>
+    <style name="Menu" parent="android:Widget.Material.Light.PopupMenu">
+        <item name="android:popupBackground">@drawable/menu</item>
+        <item name="android:popupElevation">12dp</item>
+    </style>
+    <style name="MenuText" parent="android:TextAppearance.Material.Widget.PopupMenu.Large">
+        <item name="android:fontFamily">@font/onest</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:textSize">16.5sp</item>
+    </style>
+    <style name="Base" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
     </style>
     <style name="Dialog" parent="BaseDialog">
         <item name="android:windowBackground">@drawable/dialog</item>
-        <item name="android:colorAccent">@color/signal</item>
+        <item name="android:colorAccent">@color/ink</item>
         <item name="android:textColorPrimary">@color/ink</item>
+        <item name="android:fontFamily">@font/onest</item>
         <item name="android:buttonBarButtonStyle">@style/DialogButton</item>
     </style>
     <style name="BaseDialog" parent="android:Theme.Material.Light.Dialog.Alert" />
     <style name="DialogButton" parent="android:Widget.Material.Button.Borderless.Colored">
         <item name="android:textAllCaps">false</item>
-        <item name="android:textSize">15sp</item>
-    </style>
-    <style name="Base" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowLightStatusBar">true</item>
-    </style>
-
-    <style name="Title">
-        <item name="android:textSize">28sp</item>
-        <item name="android:textColor">@color/ink</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:accessibilityHeading" tools:targetApi="28" xmlns:tools="http://schemas.android.com/tools">true</item>
-    </style>
-    <style name="Heading" parent="Title">
-        <item name="android:textSize">18sp</item>
-        <item name="android:layout_marginTop">32dp</item>
-        <item name="android:layout_marginBottom">4dp</item>
-    </style>
-    <style name="Label">
         <item name="android:textSize">16sp</item>
-        <item name="android:textColor">@color/ink</item>
-    </style>
-    <style name="Text">
-        <item name="android:textSize">14sp</item>
-        <item name="android:textColor">@color/quiet</item>
-        <item name="android:lineSpacingMultiplier">1.15</item>
-    </style>
-    <!-- Hosts, times and commands: things to compare letter by letter. -->
-    <style name="Exact">
-        <item name="android:textSize">15sp</item>
-        <item name="android:textColor">@color/ink</item>
-        <item name="android:typeface">monospace</item>
+        <item name="android:fontFamily">@font/onest</item>
     </style>
 
-    <style name="Button">
-        <item name="android:minHeight">48dp</item>
-        <item name="android:paddingLeft">18dp</item>
-        <item name="android:paddingRight">18dp</item>
-        <item name="android:textSize">15sp</item>
+    <!-- Line height 1.04. The font itself asks for 1.275. -->
+    <style name="Headline" parent="Type650">
+        <item name="android:textSize">38sp</item>
+        <item name="android:letterSpacing">-0.035</item>
+        <item name="android:lineSpacingMultiplier">0.816</item>
+        <item name="android:breakStrategy">balanced</item>
+        <item name="android:hyphenationFrequency">none</item>
+    </style>
+    <!-- The one bold moment: the code, or the number of accounts. It shrinks before it breaks. -->
+    <style name="Huge" parent="Type750">
+        <item name="android:maxLines">1</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">32dp</item>
+        <item name="android:autoSizeStepGranularity">1dp</item>
+    </style>
+    <style name="Text" parent="Type">
+        <item name="android:textSize">17sp</item>
+        <item name="android:textColor">@color/dim</item>
+        <item name="android:lineSpacingMultiplier">1.114</item>
+    </style>
+    <style name="RowTitle" parent="Type600">
+        <item name="android:textSize">16.5sp</item>
+        <item name="android:letterSpacing">-0.01</item>
+    </style>
+    <style name="RowText" parent="Type">
+        <item name="android:textSize">14.5sp</item>
+        <item name="android:textColor">@color/sub</item>
+    </style>
+    <style name="Section" parent="Type600">
+        <item name="android:textSize">14.5sp</item>
+        <item name="android:textColor">@color/sub</item>
+    </style>
+    <style name="Command">
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+
+    <style name="Button" parent="Type650">
+        <item name="android:minHeight">60dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:paddingLeft">16dp</item>
+        <item name="android:paddingRight">16dp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:letterSpacing">-0.01</item>
         <item name="android:textAllCaps">false</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
         <item name="android:stateListAnimator">@null</item>
     </style>
     <style name="Button.Main">
         <item name="android:background">@drawable/button_main</item>
-        <item name="android:textColor">@color/button_main_text</item>
+        <item name="android:textColor">@color/on_button</item>
     </style>
-    <style name="Button.Plain">
-        <item name="android:background">@drawable/button_plain</item>
-        <item name="android:textColor">@color/button_text</item>
+    <style name="Button.Glass">
+        <item name="android:background">@drawable/button_glass</item>
     </style>
     <!-- For what a person may do, but does not have to. -->
     <style name="Button.Quiet">
         <item name="android:background">@drawable/button_quiet</item>
-        <item name="android:textColor">@color/ink</item>
-        <item name="android:minWidth">64dp</item>
-        <item name="android:paddingLeft">12dp</item>
-        <item name="android:paddingRight">12dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+    <style name="Button.Small">
+        <item name="android:background">@drawable/pill</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:paddingLeft">13dp</item>
+        <item name="android:paddingRight">13dp</item>
+        <item name="android:textSize">14.5sp</item>
+    </style>
+    <style name="Shot">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_height">98dp</item>
+        <item name="android:background">@drawable/shot</item>
+        <item name="android:elevation">8dp</item>
+        <item name="android:padding">9dp</item>
+        <item name="android:importantForAccessibility">no</item>
+        <item name="android:contentDescription">@null</item>
+    </style>
+    <style name="Icon">
+        <item name="android:background">@drawable/button_quiet</item>
+        <item name="android:padding">12dp</item>
+        <item name="android:tint">@color/ink</item>
     </style>
 </resources>

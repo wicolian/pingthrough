@@ -27,7 +27,7 @@ object Forwarder {
         // The same text message comes twice: from the phone itself, and as a notification of the messages app.
         if (!isNew(code ?: "${message.appId} ${message.sender} ${message.text}")) return done()
         if (Filter.isPrivate(message.app, message.appId, message.sender, message.subtitle, message.text)) {
-            store.remember(message.app, Result.HELD_BACK)
+            store.remember(message.app, message.appId, Result.HELD_BACK)
             return done()
         }
 
@@ -38,7 +38,7 @@ object Forwarder {
             try {
                 val result = deliver(app, store, link, message)
                 // Unpaired or paired with another server meanwhile: that history is gone.
-                if (result != null && store.link?.url == link.url) store.remember(message.app, result)
+                if (result != null && store.link?.url == link.url) store.remember(message.app, message.appId, result)
             } finally {
                 if (lock.isHeld) lock.release()
                 done()

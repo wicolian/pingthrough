@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<io.github.wicolian.pingthrough.Stage
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/sky"
+    android:orientation="vertical">
+
+    <ImageButton
+        android:id="@+id/back"
+        style="@style/Icon"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_marginStart="14dp"
+        android:layout_marginBottom="110dp"
+        android:contentDescription="@string/back"
+        android:src="@drawable/ic_back" />
+    <LinearLayout
+        android:id="@+id/body"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="@dimen/side">
+        <TextView
+            android:id="@+id/appsTitle"
+            style="@style/Headline"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/apps_title"
+            android:textSize="34sp" />
+        <TextView
+            style="@style/Text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/apps_text" />
+    </LinearLayout>
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="34dp"
+        android:layout_marginTop="22dp"
+        android:background="@drawable/sheet" />
+</io.github.wicolian.pingthrough.Stage>

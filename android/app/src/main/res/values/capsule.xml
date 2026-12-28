@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The capsule on its way through the tube. It rests between frames 13 and 14, and the last one is the server. -->
+    <array name="capsule">
+        <item>@drawable/move_00</item>
+        <item>@drawable/move_01</item>
+        <item>@drawable/move_02</item>
+        <item>@drawable/move_03</item>
+        <item>@drawable/move_04</item>
+        <item>@drawable/move_05</item>
+        <item>@drawable/move_06</item>
+        <item>@drawable/move_07</item>
+        <item>@drawable/move_08</item>
+        <item>@drawable/move_09</item>
+        <item>@drawable/move_10</item>
+        <item>@drawable/move_11</item>
+        <item>@drawable/move_12</item>
+        <item>@drawable/move_13</item>
+        <item>@drawable/move_14</item>
+        <item>@drawable/move_15</item>
+        <item>@drawable/move_16</item>
+        <item>@drawable/move_17</item>
+        <item>@drawable/move_18</item>
+        <item>@drawable/move_19</item>
+        <item>@drawable/move_20</item>
+        <item>@drawable/move_21</item>
+        <item>@drawable/move_22</item>
+        <item>@drawable/move_23</item>
+    </array>
+</resources>
