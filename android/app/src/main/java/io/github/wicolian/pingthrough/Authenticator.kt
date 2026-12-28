@@ -12,6 +12,8 @@ import java.util.Base64
 class Authenticator private constructor(
     /** Null if every account in it stays on the phone. */
     val uri: String?,
+    /** Names of the accounts in [uri]. */
+    val names: List<String>,
     /** Names of accounts that are about money or identity. They are taken out of [uri]. */
     val held: List<String>,
     /** An export can be several codes: this is number [index] (from 0) of [size]. [batch] is the same in all of them. */
@@ -37,7 +39,7 @@ class Authenticator private constructor(
             val label = decode(uri.rawPath.orEmpty().trimStart('/'))
             val name = title(query["issuer"] ?: label.substringBeforeLast(':', ""), label.substringAfterLast(':'))
             val held = Filter.isPrivate(name)
-            return Authenticator(text.takeUnless { held }, listOfNotNull(name.takeIf { held }), 0, 0, 1)
+            return Authenticator(text.takeUnless { held }, listOf(name).filterNot { held }, listOfNotNull(name.takeIf { held }), 0, 0, 1)
         }
 
         /** The export is a protobuf message: field 1 is an account (again and again), 3 the size, 4 the index, 5 the batch. */
@@ -47,9 +49,9 @@ class Authenticator private constructor(
             val plain = decode(data.replace("+", "%2B")).trimEnd('=')
             val bytes = Base64.getDecoder().decode(plain)
             val held = ArrayList<String>()
+            val names = ArrayList<String>()
             var rest = ByteArray(0)
             var accounts = 0
-            var kept = 0
             val numbers = HashMap<Int, Long>()
             for (field in fields(bytes)) {
                 if (field.number == 1 && field.value != null) {
@@ -61,7 +63,7 @@ class Authenticator private constructor(
                         held += name
                         continue
                     }
-                    kept++
+                    names += name
                 } else if (field.value == null) {
                     numbers[field.number] = field.amount
                 }
@@ -70,7 +72,7 @@ class Authenticator private constructor(
             if (accounts == 0) return null
             val uri = "otpauth-migration://offline?data=" + URLEncoder.encode(Base64.getEncoder().encodeToString(rest), "UTF-8")
             val size = (numbers[3] ?: 1).coerceIn(1, 100).toInt()
-            return Authenticator(uri.takeIf { kept > 0 }, held, numbers[5] ?: 0, (numbers[4] ?: 0).coerceIn(0, size - 1L).toInt(), size)
+            return Authenticator(uri.takeIf { names.isNotEmpty() }, names, held, numbers[5] ?: 0, (numbers[4] ?: 0).coerceIn(0, size - 1L).toInt(), size)
         }
 
         /** The same name as the server makes, see title() in pingthrough.py. */

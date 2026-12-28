@@ -63,7 +63,7 @@ The app reads the QR codes on the phone, sends the accounts to your server at on
 - Accounts about money or identity are taken out on the phone. They never leave it.
 - While the app is paused, nothing is sent. It waits until you turn it on.
 - An export can be several QR codes. The app says which part it has, for example "2 of 3 read".
-- Links that start with `otpauth://` or `otpauth-migration://` open in the app too.
+- Links that start with `otpauth://` or `otpauth-migration://` open in the app too. Any web page can open such a link, so the app first shows the names of the accounts. It sends them only after you tap **Add to** your server.
 - The keys are kept in memory until your server has them, never in a file or a log.
 
 ## What your agents say and ask

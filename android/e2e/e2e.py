@@ -510,7 +510,11 @@ def authenticator(server):
     check("the app offers to delete the pictures, and then they are gone", offered and not on_phone(), on_phone())
     sh("am start -W -a android.intent.action.VIEW -d " + shlex.quote(f"otpauth://totp/Example%20Shop:sam?secret={LINK_SECRET}&issuer=Example%20Shop")
        + f" -n {PKG}/.ImportActivity"); time.sleep(3); shot("37-import-link")
+    check("a link asks first, and sends nothing before the tap", shows("Add Example Shop: sam\\?") and "Example Shop: sam" not in server.accounts)
+    tap("Add to .*", 5); time.sleep(3)
     check("an otpauth link opens in the app and is sent", "Example Shop: sam" in server.accounts)
+    sh("am start -W -f 0x10008000 -a android.intent.action.VIEW -d " + shlex.quote(server.uris[0]) + f" -n {PKG}/.ImportActivity"); time.sleep(3); shot("38-import-link-many")
+    tap("Cancel", 5)
 
 def example_messages(hub, newest=120):
     """What an ordinary day looks like."""
@@ -627,6 +631,7 @@ def looks():
         open_app(); tap("Send a test", 5, scroll=True); time.sleep(2); shot(f"{name}-arrived")
         open_app(); tap("Pause", 5, scroll=True); time.sleep(1); shot(f"{name}-paused"); tap("Turn on", 5, scroll=True)
         sh(f"am start -W -f 0x10008000 -n {PKG}/.ImportActivity"); time.sleep(1); shot(f"{name}-import")
+        sh("am start -W -f 0x10008000 -a android.intent.action.VIEW -d " + shlex.quote(f"otpauth://totp/Example%20Shop:sam?secret={LINK_SECRET}&issuer=Example%20Shop") + f" -n {PKG}/.ImportActivity"); time.sleep(1); shot(f"{name}-import-ask"); tap("Cancel", 5, scroll=True)
         open_link("https://codes.example.com/p/" + "A" * 43); shot(f"{name}-replace"); tap("Cancel", 5, scroll=True)
     text_size("1.0"); day(); tour("40-day")
     night(); tour("41-night")

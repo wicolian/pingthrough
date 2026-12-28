@@ -171,6 +171,11 @@
     <string name="import_sending">Sending to %1$s…</string>
     <string name="import_none">No authenticator code in there.</string>
     <string name="import_none_text">Check that the whole QR code is in the picture. Make a new screenshot, or use the camera.</string>
+    <string name="import_ask">Add %1$d accounts?</string>
+    <string name="import_ask_one">Add %1$s?</string>
+    <string name="import_ask_text">A link on this phone wants this. Say yes only if you opened it yourself. Your agents on %1$s can then get the codes.</string>
+    <string name="import_ask_add">Add to %1$s</string>
+    <string name="account_waits">Not added yet</string>
     <string name="import_unpaired">Connect your server first.</string>
     <string name="import_unpaired_text">Then share the picture again. Nothing was sent and nothing is kept.</string>
     <string name="import_paused_text">Your authenticator codes are read, but not sent. They go when you turn it on.</string>

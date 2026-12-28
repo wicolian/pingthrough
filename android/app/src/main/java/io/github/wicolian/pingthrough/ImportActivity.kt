@@ -11,13 +11,15 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.view.HapticFeedbackConstants
+import android.view.View
 import android.view.ViewGroup
 import java.io.IOException
 import kotlin.concurrent.thread
 
 /**
  * Brings accounts from an authenticator app to the person's own server: chosen or shared pictures of its QR codes,
- * the camera, a pasted picture, or an otpauth link. The codes are read on the phone and sent at once.
+ * the camera, a pasted picture, or an otpauth link. The codes are read on the phone and sent at once,
+ * except from a link: any web page or app can open one, so that needs a tap.
  */
 class ImportActivity : Activity() {
     private lateinit var work: Work
@@ -59,7 +61,7 @@ class ImportActivity : Activity() {
 
     private fun takeIntent(intent: Intent) {
         when (intent.action) {
-            Intent.ACTION_VIEW -> work.take(listOf(intent.dataString.orEmpty()))
+            Intent.ACTION_VIEW -> work.ask(intent.dataString.orEmpty())
             Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> work.read(picturesOf(intent))
         }
     }
@@ -115,8 +117,10 @@ class ImportActivity : Activity() {
 
     fun draw() {
         val name = Store(this).link?.name.orEmpty()
+        val asked = work.asked
+        findViewById<View>(R.id.main).filterTouchesWhenObscured = asked != null // another app could lie over the question
         show(
-            when (work.step) {
+            if (asked != null) askPage(asked, name) else when (work.step) {
                 Step.START -> startPage()
                 Step.READING -> waitPage(getString(R.string.import_reading))
                 Step.SENDING -> waitPage(getString(R.string.import_sending, name))
@@ -157,6 +161,21 @@ class ImportActivity : Activity() {
         other = Act(getString(R.string.use_camera)) { scan() },
         extra = if (canPaste()) Act(getString(R.string.import_paste)) { paste() } else null,
         back = ::finish,
+    )
+
+    /** A link of another app. Nothing in it goes anywhere before the tap. */
+    private fun askPage(code: Authenticator, server: String) = Page(
+        picture = Picture.GATE,
+        title = if (code.names.size == 1) getString(R.string.import_ask_one, plain(code.names[0], 60)) else getString(R.string.import_ask, code.names.size),
+        titleSize = 34f,
+        text = getString(R.string.import_ask_text, server),
+        main = Act(getString(R.string.import_ask_add, server)) { work.agree() },
+        other = Act(getString(R.string.cancel)) { finish() },
+        sheet = if (code.names.size + code.held.size == 1) null else { list ->
+            for (account in code.names.take(100)) row(list, symbol(R.drawable.ic_key), plain(account, 60), getString(R.string.account_waits))
+            for (account in code.held.take(100)) accountRow(list, plain(account, 60), "held-back")
+        },
+        lowSheet = true,
     )
 
     private fun waitPage(title: String) = Page(picture = Picture.MANY, title = title)
@@ -259,6 +278,9 @@ class ImportActivity : Activity() {
     private class Work(private val app: Context) {
         var screen: ImportActivity? = null
         var step = Step.START
+
+        /** From a link that another app opened. It waits here, apart from what the person chose, until the tap. */
+        var asked: Authenticator? = null
         var problem = ""
         val pictures = ArrayList<Uri>()
         val results = LinkedHashMap<String, String>()
@@ -291,8 +313,22 @@ class ImportActivity : Activity() {
             }
         }
 
-        fun take(texts: List<String>) {
-            val codes = texts.mapNotNull(Authenticator::read)
+        fun ask(link: String) {
+            val code = Authenticator.read(link) ?: return go(Step.NONE_FOUND)
+            if (Store(app).link == null) return go(Step.UNPAIRED)
+            asked = code.takeIf { it.uri != null } ?: return add(listOf(code)) // only money or ID: nothing in it is sent
+            screen?.draw()
+        }
+
+        fun agree() {
+            val code = asked ?: return
+            asked = null
+            add(listOf(code))
+        }
+
+        fun take(texts: List<String>) = add(texts.mapNotNull(Authenticator::read))
+
+        private fun add(codes: List<Authenticator>) {
             if (codes.isEmpty()) return go(if (results.isEmpty()) Step.NONE_FOUND else Step.DONE)
             for (code in codes) {
                 code.uri?.let { links += it }
