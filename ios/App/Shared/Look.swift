@@ -64,6 +64,7 @@ extension View {
     /// The one sentence that says what is true now.
     func headline(_ size: CGFloat = 38) -> some View {
         onest(size, 650, tracking: -0.035, height: 1.06, style: .largeTitle).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)      // it is large already, and a long word must still fit on a line
     }
     func help() -> some View { modifier(Help()) }
 }
@@ -184,6 +185,7 @@ struct Page<Content: View>: View {
     @ViewBuilder let content: Content
     @Environment(\.look) private var look
     @State private var words: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         GeometryReader { geo in
@@ -198,7 +200,7 @@ struct Page<Content: View>: View {
                     VStack(alignment: .leading, spacing: 0) { content }.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { words = $0 }
                 }
                 .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .leading)
-                .background(alignment: .top) { TubePicture(tube: tube).frame(width: geo.size.width, height: high).offset(y: -safe.top - up).animation(.easeOut(duration: 0.45), value: tube) }
+                .background(alignment: .top) { TubePicture(tube: tube).frame(width: geo.size.width, height: high).offset(y: -safe.top - up).opacity(climbs && type.isAccessibilitySize ? 0.3 : 1).animation(.easeOut(duration: 0.45), value: tube) }
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.hidden)
@@ -272,18 +274,29 @@ struct Row<End: View>: View {
     let title: String, detail: String
     @ViewBuilder let end: End
     @Environment(\.look) private var look
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         HStack(spacing: 13) {
             Tile(icon: icon)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).onest(16.5, 600, tracking: -0.01).foregroundStyle(look.ink)
-                Text(detail).onest(14.5, 450).foregroundStyle(look.sub)
+            Beside(spacing: 13) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).onest(16.5, 600, tracking: -0.01).foregroundStyle(look.ink)
+                    Text(detail).onest(14.5, 450).foregroundStyle(look.sub)
+                }
+                .lineLimit(type.isAccessibilitySize ? nil : 2).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                end
             }
-            .lineLimit(2).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-            end
         }
         .padding(.vertical, 10).frame(minHeight: 66).contentShape(.rect)
     }
+}
+
+/// Next to each other, or with very large text under each other.
+struct Beside<Content: View>: View {
+    var spacing: CGFloat = 10
+    @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View { (type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: spacing))) { content } }
 }
 
 extension Row where End == RowEnd {
@@ -293,9 +306,10 @@ extension Row where End == RowEnd {
 struct RowEnd: View {
     let time: String?, opens: Bool
     @Environment(\.look) private var look
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         if let time { Text(time).onest(14, 450).monospacedDigit().foregroundStyle(look.sub) }
-        if opens { Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(look.sub).accessibilityHidden(true) }
+        if opens, !type.isAccessibilitySize { Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(look.sub).accessibilityHidden(true) }
     }
 }
 
@@ -307,9 +321,10 @@ struct Who: View {
     var body: some View {
         HStack(spacing: 10) {
             Tile(icon: icon, size: 32)
-            Text(name).onest(16, 600)
-            Spacer(minLength: 8)
-            Text(time).onest(15, 500).monospacedDigit().foregroundStyle(look.dim)
+            Beside {
+                Text(name).onest(16, 600).frame(maxWidth: .infinity, alignment: .leading)
+                if !time.isEmpty { Text(time).onest(15, 500).monospacedDigit().foregroundStyle(look.dim) }
+            }
         }.padding(.bottom, 12).accessibilityElement(children: .combine)
     }
 }

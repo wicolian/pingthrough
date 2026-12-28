@@ -108,7 +108,7 @@ struct CardView: View {
         case .asking, .sending:
             if !readAll { Text("Scroll to read all of it").onest(14.5, 600).padding(.bottom, 8) }
             if card.choices.isEmpty {
-                HStack(spacing: 10) { key("No", .no, .quiet); key(Yes.label(card.text), .yes, .main) }.fixedSize(horizontal: false, vertical: true)
+                Beside { key("No", .no, .quiet); key(Yes.label(card.text), .yes, .main) }.fixedSize(horizontal: false, vertical: true)
             } else {
                 VStack(spacing: 10) { ForEach(card.choices, id: \.self) { key($0, .choice($0), .quiet) } }
                 key("None of these", .no, .plainText).padding(.top, 6)

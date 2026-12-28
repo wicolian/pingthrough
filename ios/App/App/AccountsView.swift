@@ -7,6 +7,7 @@ import SwiftUI
 struct AccountsView: View {
     let model: Model
     @State private var job = Import()
+    @Environment(\.dynamicTypeSize) private var type
     @State private var picked: [PhotosPickerItem] = []
     @State private var picking = false
     @State private var camera = false
@@ -99,9 +100,9 @@ struct AccountsView: View {
     private func ways(first: String) -> some View {
         VStack(spacing: 6) {
             Button(first) { picking = true }.buttonStyle(.main)
-            HStack(spacing: 10) {
+            Beside {
                 Button("Use the camera") { camera = true }.buttonStyle(.plainText)
-                PasteControl(types: ["public.image"], bare: true) { providers in Task { await job.read(await providers.pictures()); note() } }.frame(maxWidth: .infinity).frame(height: 48)
+                PasteControl(types: ["public.image"], bare: true) { providers in Task { await job.read(await providers.pictures()); note() } }.frame(maxWidth: .infinity).frame(height: type.isAccessibilitySize ? 84 : 48)
             }
         }
     }
