@@ -1,15 +1,24 @@
-# Python baseline checklist
+# Python and Rust boundary
 
-| Command, file or route | Required behavior | Proof pending |
+The Rust hub runs alongside Python. Keep Python for phone setup, sign-in codes,
+authenticator accounts and the original forwarded inbox. Only the notification and
+decision callers move. [Deployment and rollback](hub.md) lists the route split.
+
+On the local ARM64 release, all six applicable existing HTTP and socket tests passed
+with the original assertions. The fixture selects the executable, private home and
+link format. All 15 baseline tests still passed on Python. The nine independent hub
+contracts are in tests/test_hub.py. See [compatibility](compatibility.md) for client proof.
+
+| Command, file or route | Status | Evidence or boundary |
 |---|---|---|
-| setup --url --port --listen, serve, status, version, --version | HTTPS proxy or Tailscale, Linux or macOS service | pending |
-| add, devices, remove, config.json | one-time setup link, SHA-256 only, immediate revoke | pending |
-| PINGTHROUGH_HOME, XDG_RUNTIME_DIR, run/in.sock, run/read.sock | 0700 directory, 0600 sockets, no agent API over TCP | pending |
-| /health on each door, GET /p/TOKEN | status and device | pending |
-| /setup, /accounts, /jsQR.js, /ios/{codes,alerts}.shortcut | pages and conditional downloads | pending |
-| /y/TOKEN/, app.webmanifest, /y/sw.js, icons | embedded, CSP, no referrer | pending |
-| /p/TOKEN/push, push/key.pem, push/HASH.json | allowed services, VAPID, 404/410 retirement | pending |
-| ask, --choices, --from, --json, --wait, tell, /ask, /tell, /p/TOKEN/{now,answer} | same origin, first explicit answer, disconnect, 5 open, 20 recent, no disk, exits 0/1/2/3/4 | pending |
-| mcp | initialize, ping, tools/list, tools/call over stdio | pending |
-| keep, hold, POST /p/TOKEN, code, inbox, /code, /inbox | memory only, private filter, one use, 5 min/1 hour | Python only |
-| accounts add/remove/list, auth, /a/KEY, /accounts, /auth, accounts.json | 15 minute link, private file, TOTP | Python only |
+| serve --listen, status, version, --version, /health | Pass | Process startup per test, status and version contract, loopback health |
+| add, devices, remove, config.json | Pass | Local add prints /y/TOKEN/ once. Checked hash storage, removal and external read-only pairing revocation |
+| run/in.sock and run/read.sock | Pass | Separate hub home. Tested 0700 directory, 0600 sockets, denied TCP agent operations and denied answers on read socket |
+| /y/TOKEN/, app.webmanifest, /y/sw.js, icons | Partial | Embedded. Retrieved page, manifest, worker and 180 icon. No browser install or offline run |
+| /p/TOKEN/push, push/key.pem, push/HASH.json | Partial | Allowlist, permissions, key interoperability and removal tested. Rust signature verified separately. No live push or provider 404/410 |
+| ask, --choices, --from, --json, --wait, tell, /ask, /tell, /p/TOKEN/{now,answer} | Pass | First explicit decision, wrong tap, foreign site, duplicate, lost caller, timeout, restart, typography controls, privacy and exits 0/1/2/3/4. Five open and twenty recent limits are source-only |
+| mcp | Partial | Rust publish and subscribe round trip. Decision tools use the same socket handlers. No external MCP host test |
+| setup --url --port --listen, systemd/launchd, Tailscale, original runtime directory | Python | Run the hub as its own supervised process and configure HTTPS upstream routing |
+| /setup, /accounts, /jsQR.js, /ios/*, /a/KEY, /p/TOKEN and remaining paired paths | Python | Existing phone setup and incoming routes stay there |
+| keep, hold, code, inbox, /code, /inbox | Python | Original private filter, one-use delivery and memory-only forwarding stay there |
+| accounts add/remove/list, auth, /auth, accounts.json | Python | Account import, storage and authenticator operations stay there |

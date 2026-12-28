@@ -24,3 +24,10 @@ Require an explicit tap. Never forward credentials to another origin. Block priv
 redirects and non-HTTPS schemes. Do not automatically fetch remote content. For uploaded files
 use GET file/{id} under this pairing. Mute affects alerts only. High and emergency bypass quiet hours.
 Push contains no payload. Refresh both feed and /now after wakeup.
+
+## Existing decisions
+
+GET now keeps the original questions and recent arrays. Only questions can be answered.
+The optional notification object is a separate preview for the installed Web Push worker.
+It has id, topic, message and silent. Treat it as an ordinary notification and never as
+an approval. Use the feed for history. See [the approval contract](protocol.md#questions).

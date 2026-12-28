@@ -138,6 +138,14 @@ python3 ios/make_shortcuts.py unsigned
 shortcuts sign --mode anyone --input "unsigned/Pingthrough codes.shortcut" --output "Pingthrough codes.shortcut"
 ```
 
+## Optional Rust notification hub
+
+Run the [hub alongside Python](docs/hub.md) to publish private topics, subscribe,
+track delivery receipts and ask for decisions. It has its own directory and sockets.
+Keep the Python service for pairing, incoming phone messages and authenticator accounts.
+See [phone API](docs/phone-api.md), [tested client compatibility](docs/compatibility.md)
+and [the split between servers](docs/parity.md) before moving any callers.
+
 ## Work on it
 
 `python3 tests/test_pingthrough.py` starts a real server and talks to it the way a phone and an agent do. MIT licence. The QR reader is [jsQR](https://github.com/cozmo/jsQR) (Apache-2.0).
