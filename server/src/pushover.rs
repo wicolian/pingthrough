@@ -165,17 +165,7 @@ pub fn receipt(db: &Connection, id: &str) -> V {
     }
     r
 }
-// Reserve stream space before committing, then replay the original targeted
-// message through the normal visibility filter. Never wake phones on closure.
-fn close_receipt(h: &Hub, db: &Connection, r: &V, message: Option<&V>) -> Result<()> {
-    let event = if let Some(v) = message
-        && h.events.receiver_count() > 0
-    {
-        let space = stream::reserve(v, v.to_string().len())?;
-        Some(Arc::new((v.clone(), space)))
-    } else {
-        None
-    };
+fn close_receipt(h: &Hub, db: &Connection, r: &V) -> Result<()> {
     store::put(
         db,
         s(r, "_app"),
@@ -187,8 +177,12 @@ fn close_receipt(h: &Hub, db: &Connection, r: &V, message: Option<&V>) -> Result
         .lock()
         .unwrap()
         .retain(|_, (v, _)| v["id"] != r["_message"]);
-    if let Some(event) = event {
-        let _ = h.events.send(event);
+    // The feed already reflects the decision. Only the live refresh is optional.
+    if h.events.receiver_count() > 0
+        && let Ok(message) = store::message(db, s(r, "_message"))
+        && let Ok(space) = stream::reserve(&message, message.to_string().len())
+    {
+        let _ = h.events.send(Arc::new((message, space)));
     }
     Ok(())
 }
@@ -203,7 +197,7 @@ pub fn ack(h: &Hub, db: &Connection, v: &V, hash: &str, who: &str) -> Result<boo
     r["acknowledged_at"] = json!(now());
     r["acknowledged_by"] = v["_devices"][hash].clone();
     r["acknowledged_by_device"] = json!(who);
-    close_receipt(h, db, &r, Some(v))?;
+    close_receipt(h, db, &r)?;
     Ok(true)
 }
 fn all_receipts(db: &Connection) -> Result<Vec<String>> {
@@ -297,10 +291,9 @@ fn receipts(h: &Hub, db: &Connection, route: &str, post: bool, app: &str) -> Res
         if !post {
             return Ok(store::public(r));
         }
-        if r["expired"] == 0 {
-            let message = store::message(db, s(&r, "_message")).ok();
+        if r["acknowledged"] == 0 && r["expired"] == 0 {
             r["expired"] = json!(1);
-            close_receipt(h, db, &r, message.as_ref())?;
+            close_receipt(h, db, &r)?;
         }
     }
     Ok(json!({}))
@@ -497,3 +490,6 @@ pub async fn handle(State(h): State<Hub>, req: Request) -> Response {
     )
         .into_response()
 }
+
+#[cfg(test)]
+mod tests;
