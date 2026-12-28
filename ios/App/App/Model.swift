@@ -33,7 +33,7 @@ import Observation
     private var checked = Date.distantPast
     private var fed = Date.distantPast
     /// Alarms this phone is done with, and until when.
-    private var hushed: [String: Date] = [:]
+    private var hushed = UserDefaults.standard.dictionary(forKey: "hushed") as? [String: Date] ?? [:] { didSet { UserDefaults.standard.set(hushed.filter { $0.value > Date() }, forKey: "hushed") } }
 
     var server: Server? { link.map { Server(link: $0) } }
     var name: String { link?.name ?? "your server" }
@@ -103,7 +103,7 @@ import Observation
     private func readFeed(_ server: Server, _ link: Link) async throws {
         guard Date().timeIntervalSince(fed) > (hub ? 10 : 60) else { return }
         do {
-            let news = try await server.feed(since: feed.last)
+            let news = try await server.feed(since: feed.since)
             guard link == self.link else { return }
             feed.add(news); hub = true; fed = Date()
         } catch Server.Problem.refused { hub = false; fed = Date() }
@@ -161,13 +161,15 @@ import Observation
         var state: State
         var trouble: String?
         var arrived = Date()
+        /// Nothing on it needs the person any more, so an alarm may take its place.
+        var canWait: Bool { switch state { case .asking, .sending, .alarm: false; default: true } }
     }
 
     /// The most urgent thing wins the screen.
     var waiting: [Server.Question] { now.questions.filter { !over.contains($0.id) && $0.id != card?.id } }
 
     private func follow() {
-        if let alarm, card == nil || card?.state == .notice { card = Card(alarm); return }
+        if let alarm, card?.canWait ?? true { card = Card(alarm); return }
         guard var c = card else { next(); return }
         if case .alarm(let m) = c.state, !feed.messages.contains(where: { $0.id == m.id && $0.isAlarm }) { card = nil; next(); return }     // someone else took it
         guard c.state == .asking, reach == .yes else { return }

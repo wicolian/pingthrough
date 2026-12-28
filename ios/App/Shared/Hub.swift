@@ -21,7 +21,7 @@ struct Message: Decodable, Equatable, Identifiable {
     static func name(of topic: String) -> String {
         if topic.contains(".") { return topic }
         let words = topic.replacingOccurrences(of: "[-_]+", with: " ", options: .regularExpression)
-        return words.prefix(1).uppercased() + words.dropFirst()
+        return words.lowercased() == "github" ? "GitHub" : words.prefix(1).uppercased() + words.dropFirst()
     }
 
     /// Only that it is there matters, and for a receipt whether it is closed. The server may say it as a name or as an object.
@@ -40,6 +40,8 @@ struct Feed: Equatable {
     private(set) var messages: [Message] = []
     /// To ask only for what is new.
     private(set) var last: String?
+    /// While an alarm is open, ask again from there: another phone may have taken it, and that is a change to an old message.
+    var since: String? { messages.filter(\.isAlarm).map(\.time).min().map { String(Int($0) - 1) } ?? last }
 
     /// A message with the same topic and sequence replaces the older one. "delete" and "clear" take it away.
     mutating func add(_ news: [Message]) {

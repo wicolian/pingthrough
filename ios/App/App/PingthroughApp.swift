@@ -10,6 +10,8 @@ struct Root: View {
     @Bindable var model: Model
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var calm
+    /// The page under a question must not be read out.
+    private var covered: Bool { model.card != nil || model.arrived != nil }
 
     var body: some View {
         ZStack {
@@ -18,7 +20,7 @@ struct Root: View {
                 else if model.link == nil { ConnectView(model: model) }
                 else {
                     NavigationStack(path: $model.pages) {
-                        HomeView(model: model).toolbar(.hidden, for: .navigationBar).navigationDestination(for: Model.Page.self) { page in
+                        HomeView(model: model).toolbar(.hidden, for: .navigationBar).accessibilityHidden(covered).navigationDestination(for: Model.Page.self) { page in
                             Group {
                                 switch page {
                                 case .texts: TextsView(model: model)
@@ -30,12 +32,12 @@ struct Root: View {
                                 }
                             }
                             .toolbarBackground(.hidden, for: .navigationBar).navigationBarTitleDisplayMode(.inline)
-                            .modifier(Dressed(paused: model.paused))
+                            .modifier(Dressed(paused: model.paused)).accessibilityHidden(covered)
                         }
                     }
                 }
             }
-            .accessibilityHidden(model.card != nil || model.arrived != nil)
+            .accessibilityHidden(covered)
             if let code = model.arrived { ArrivedView(model: model, code: code).transition(.opacity).zIndex(1) }
             if let card = model.card { CardView(model: model, card: card).id(card.id).transition(calm ? .opacity : .move(edge: .bottom).combined(with: .opacity)).zIndex(2) }
         }

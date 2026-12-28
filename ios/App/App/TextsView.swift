@@ -35,9 +35,9 @@ struct StepsView: View {
     private var steps: [(String, String)] {
         if #available(iOS 27, *) {
             return [("Make a new shortcut", "In Shortcuts tap **+**, then **Edit**, then **Automation**, and choose **Message**."),
-                    ("Take every text", "Set **Message Contains** to one space."),
-                    ("Hand it over", "Add the action **Send to my server**. Its text is **Shortcut Input**. For the sender choose **Shortcut Input** too, then **Sender**."),
-                    ("Let it run alone", "Turn **Automation** on and **Confirm Before Run** off. Under **ⓘ**, **Privacy**, turn on **Allow Running When Locked**.")]
+                    ("Take every text", "Tap **Sender** and choose **Message**. After **contains** type one space."),
+                    ("Hand it over", "Search for **Send to my server** and add it. Tap **Text**, then **Select Variable**, then **Message**. Tap it once more and choose **Content**."),
+                    ("Say who sent it", "Tap the arrow in the same box, then **Sender**. Choose **Message** again, tap it, and choose **Sender**. That is all: it runs alone, also when the phone is locked.")]
         }
         return [("Make a new automation", "In Shortcuts open **Automation**, tap **+** and choose **Message**."),
                 ("Take every text", "Set **Message Contains** to one space, and choose **Run Immediately**."),
