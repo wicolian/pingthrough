@@ -33,13 +33,14 @@ On both the phone feed and live stream, an emergency message includes a receipt 
 {"receipt":{"id":"receipt-id","acknowledged":false,"expired":false,"by":""}}
 ```
 
-Use the **message ID** for POST ack. When a target phone acknowledges, all targeted
-phones receive the same message ID and original time on their open streams, with
-acknowledged set to true and by set to the acknowledging device name. A cancellation
-by receipt or tag sets expired to true. These updates do not trigger push notifications.
-Replace the existing row by message ID. Close the alarm when either flag is true.
-The by field is empty until acknowledgement. Other phones cannot see the message
-or its receipt.
+Use the **message ID** for POST ack. Acknowledgement sets acknowledged to true and
+by to the acknowledging device name. Until then, by is empty. Cancellation by ID or
+tag sets expired to true only for pending alarms. It leaves acknowledged receipts unchanged.
+
+The hub saves the decision and clears the alert before attempting a stream update.
+If the stream is full, the decision still stands. When an update arrives, replace the
+existing row by message ID. The original time stays the same. Close the alarm when
+either flag is true. Updates do not trigger a push. Only targeted phones can see them.
 
 While an alarm is open, refresh GET feed?since=TIME with Unix seconds at or before
 the original message time. The lower time bound is inclusive and returns the current

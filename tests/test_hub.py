@@ -253,6 +253,27 @@ class Hub(unittest.TestCase):
         self.assertEqual(self.tap("topics", topic="pushover", mute=False, quiet=["22:00","07:00"]), 200)
         self.assertEqual(self.http(f"/p/{self.token}/topics")[1]["topics"][0]["quiet"], ["22:00","07:00"])
 
+    def test_cancel_by_id_or_tag_preserves_acknowledged_receipts(self):
+        app, user = self.cli("app"), self.cli("recipient", "iphone")
+        data = dict(token=app, user=user, message="Alarm", priority=2, retry=30, expire=300)
+        for mode in ("id", "tag"):
+            with self.subTest(mode=mode):
+                alarm = {**data, "tags": mode}
+                receipt = json.loads(self.request("/1/messages.json", alarm))["receipt"]
+                item = self.http(f"/p/{self.token}/feed?since=latest")[1]["messages"][0]
+                self.assertEqual(self.tap("ack", id=item["id"]), 200)
+                before = json.loads(self.cli("receipt", receipt))
+                self.assertEqual((before["acknowledged"], before["expired"]), (1, 0))
+                if mode == "tag":
+                    pending = json.loads(self.request("/1/messages.json", alarm))["receipt"]
+                    route = "cancel_by_tag/tag"
+                else:
+                    route = f"{receipt}/cancel"
+                self.request(f"/1/receipts/{route}.json", {"token": app})
+                if mode == "tag":
+                    self.assertEqual(json.loads(self.cli("receipt", pending))["expired"], 1)
+                self.assertEqual(json.loads(self.cli("receipt", receipt)), before)
+
     def test_ack_refreshes_only_the_target_phones_stream_and_timestamp_feed(self):
         second = self.cli("add", "tablet").split("/y/")[1].split("/")[0]
         third = self.cli("add", "other").split("/y/")[1].split("/")[0]
