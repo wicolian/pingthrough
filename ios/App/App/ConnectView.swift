@@ -81,7 +81,7 @@ struct ConfirmView: View {
     var body: some View {
         Page(tube: .on) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(model.link == nil || model.link == link ? "Is \(link.name) your server?" : "Change from \(model.name) to \(link.name)?").headline()
+                Text(model.link == nil || model.name == link.name ? "Is \(link.name) your server?" : "Change from \(model.name) to \(link.name)?").headline()
                 Rich((trouble ?? "This phone will send your sign-in codes to **\(link.host)**. Connect only if it is your own server and you opened this link yourself.")).help()
                 Button(busy ? "Connecting" : trouble == nil ? "Connect" : "Try again") {
                     busy = true; trouble = nil

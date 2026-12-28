@@ -1,3 +1,4 @@
+import CoreImage.CIFilterBuiltins
 import Photos
 import PhotosUI
 import SwiftUI
@@ -21,6 +22,9 @@ struct AccountsView: View {
         case .done: job.here > 0 ? .in : .empty
         }
     }
+    /// New words come in only when the old ones are gone.
+    private var stage: Int { switch job.state { case .ready: 0; case .reading: 1; case .sending: 2; case .done: 3; case .stopped: 4 } }
+
     /// What to do with the screenshots now. They hold the keys.
     private var after: String? {
         if let deleted { return deleted ? "The screenshots are gone. Photos still keeps them under Recently Deleted for 30 days, so empty that too." : "Photos did not delete them. Please do it there yourself: they hold your keys." }
@@ -33,15 +37,19 @@ struct AccountsView: View {
     private var shots: some View {
         HStack(spacing: 10) {
             card { if let logo = UIImage(named: "google-authenticator.png") { Image(uiImage: logo).resizable().scaledToFit().frame(width: 62) } }
-            ForEach(0..<3, id: \.self) { _ in card { Image(systemName: "qrcode").resizable().scaledToFit().frame(width: 52).foregroundStyle(Color(hex: 0x0b1a2b)) } }
+            ForEach(0..<3, id: \.self) { _ in card { if let qr = AccountsView.sample { Image(uiImage: qr).interpolation(.none).resizable().frame(width: 56, height: 56) } } }
         }.accessibilityHidden(true)
     }
+    private static let sample: UIImage? = {
+        let f = CIFilter.qrCodeGenerator(); f.message = Data("https://github.com/wicolian/pingthrough".utf8); f.correctionLevel = "M"
+        return f.outputImage.flatMap { CIContext().createCGImage($0, from: $0.extent) }.map { UIImage(cgImage: $0) }
+    }()
     private func card(@ViewBuilder _ what: () -> some View) -> some View {
-        what().frame(width: 74, height: 98).background(.white, in: .rect(cornerRadius: 14, style: .continuous)).shadow(color: Color(hex: 0x123355).opacity(0.28), radius: 12, y: 11)
+        what().frame(width: 74, height: 98).background(.white, in: .rect(cornerRadius: 14, style: .continuous)).compositingGroup().shadow(color: Color(hex: 0x123355).opacity(0.28), radius: 12, y: 11)
     }
 
     var body: some View {
-        Page(tube: tube, top: job.state == .done ? 0.33 : 0.3, lift: job.state == .done ? 96 : 0) {
+        Page(tube: tube, top: job.state == .done ? 0.33 : 0.3, lift: job.state == .done ? 128 : 0) {
             VStack(alignment: .leading, spacing: 0) {
                 if job.state == .ready {
                     shots.padding(.bottom, 24)
@@ -49,7 +57,7 @@ struct AccountsView: View {
                     Text("Export in Google Authenticator, screenshot it, drop it here. The picture never leaves this phone.").help()
                 } else { AccountsWords(model: job, server: model.name, after: after) }
                 buttons.padding(.top, 24)
-            }.words()
+            }.words().id(stage).transition(.asymmetric(insertion: .opacity, removal: .identity))
             if job.state == .done { Sheet { AccountsList(model: job) }.padding(.top, 14) }
         }
         .overlay { if over { RoundedRectangle(cornerRadius: 40, style: .continuous).strokeBorder(look.main, lineWidth: 5).ignoresSafeArea().allowsHitTesting(false) } }
@@ -96,7 +104,7 @@ struct AccountsView: View {
             Button(first) { picking = true }.buttonStyle(.main)
             HStack(spacing: 10) {
                 Button("Use the camera") { camera = true }.buttonStyle(.plainText)
-                PasteControl(types: ["public.image"]) { providers in Task { await job.read(await providers.pictures()); note() } }.frame(maxWidth: .infinity).frame(height: 48)
+                PasteControl(types: ["public.image"], bare: true) { providers in Task { await job.read(await providers.pictures()); note() } }.frame(maxWidth: .infinity).frame(height: 48)
             }
         }
     }

@@ -4,7 +4,8 @@ import UniformTypeIdentifiers
 /// Apple's own paste button. iOS asks no question, because the person tapped "Paste".
 struct PasteControl: UIViewRepresentable {
     let types: [String]
-    var tall = false
+    /// On the sky it looks like the text button next to it.
+    var bare = false
     let paste: ([NSItemProvider]) -> Void
     @Environment(\.look) private var look
 
@@ -23,8 +24,8 @@ struct PasteControl: UIViewRepresentable {
         guard box.dark != look.dark else { return }
         box.dark = look.dark; box.control?.removeFromSuperview()
         let c = UIPasteControl.Configuration()
-        c.cornerStyle = .capsule; c.displayMode = tall ? .iconAndLabel : .labelOnly
-        c.baseBackgroundColor = look.dark ? UIColor(Color(hex: 0x2a4470)) : UIColor(Color(hex: 0xd0e8f3)); c.baseForegroundColor = UIColor(look.ink)
+        c.cornerStyle = .capsule; c.displayMode = .labelOnly
+        c.baseBackgroundColor = bare ? UIColor(look.sky) : look.dark ? UIColor(Color(hex: 0x2a4470)) : UIColor(Color(hex: 0xd0e8f3)); c.baseForegroundColor = UIColor(look.ink)
         let control = UIPasteControl(configuration: c)
         control.target = box.target; control.frame = box.bounds; control.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         box.addSubview(control); box.control = control

@@ -17,6 +17,8 @@ import Observation
     /// Only until the server has them, so that "Try again" works.
     @ObservationIgnored private var waiting: [AccountCode] = []
 
+    /// The capsule travels at least once through the tube, so that the person sees it go.
+    var pace = Duration.seconds(1.1)
     var server: () -> Server? = { Phone.link.map { Server(link: $0) } }
     var here: Int { accounts.filter { $0.result == "added" || $0.result == "already here" }.count }
 
@@ -40,7 +42,9 @@ import Observation
         guard let server = server() else { state = .stopped(.noServer); return }
         state = .sending(waiting.reduce(0) { $0 + $1.accounts })
         do {
+            let start = ContinuousClock.now
             let results = try await server.add(accounts: waiting.map(\.uri))
+            try? await Task.sleep(until: start + pace)
             let order = results.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
             accounts.removeAll { results[$0.name] != nil }
             accounts = order.map { Account(name: $0, result: results[$0]!) } + accounts

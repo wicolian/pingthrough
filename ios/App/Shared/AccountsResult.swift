@@ -19,8 +19,8 @@ struct AccountsWords: View {
     /// The bold moment: how many accounts are in.
     @ViewBuilder private var done: some View {
         if model.here > 0 {
-            Text("\(model.here)").onest(132, 750, tracking: -0.06, height: 0.9, style: .largeTitle).monospacedDigit().contentTransition(.numericText()).lineLimit(1).dynamicTypeSize(.large)
-                .padding(.leading, -4).padding(.bottom, 2).accessibilityHidden(true)
+            Text("\(model.here)").onest(132, 750, tracking: -0.06, height: 0.9, style: .largeTitle).contentTransition(.numericText()).lineLimit(1).dynamicTypeSize(.large)
+                .padding(.leading, -4).padding(.bottom, 14).accessibilityHidden(true)
             Text(model.parts.missing > 0 ? (model.here == 1 ? "account so far." : "accounts so far.") : (model.here == 1 ? "account is in." : "accounts are in.")).headline(30)
                 .accessibilityLabel("\(model.here) " + (model.parts.missing > 0 ? "so far" : "accounts are in"))
         } else { Text("Nothing was copied.").headline() }
