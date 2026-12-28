@@ -136,23 +136,7 @@ location / { proxy_pass http://hub_phone; }
 Turn off URL, header and body collection in every proxy and monitoring log, because a phone link is a secret. On this route a removed
 phone's stream ends at the next message or within 15 seconds. Before `pingthrough hub off`, send everything to pingthrough again.
 
-## Resource limits
+## Limits
 
-A rendered template field and each intermediate value must fit in 4,096 UTF-8 bytes.
-A pipeline supports eight filters. Action objects retain only protocol fields. Headers
-and broadcast extras must be flat maps of strings. The gateway delivers once per target
-topic in each Matrix request.
-
-The cache allows 100,000,000 bytes of serialized messages plus a separate 100,000,000
-bytes of uploaded files. These are logical payload budgets. SQLite indexes, delivery
-state and the write-ahead log need additional disk space. The first startup over an
-existing database counts stored messages without deleting them. If already over the
-limit, free capacity through expiry before publishing again. Unreadable message rows
-are discarded on replay or scheduled delivery.
-
-Pushover accepts four concurrent POST bodies with a ten-second deadline. Metadata
-including multipart framing is limited to 64 KiB. Send one attachment up to 5 MiB,
-with an 8 MiB wire limit for encoded requests. For inline base64, put the attachment
-field name within the first 64 KiB. Each application has up to 100 groups of 50
-members each. Group names allow 100 characters and memos 200. Incoming WebSocket
-frames and messages are limited to 64 KiB.
+Sizes, storage budgets and rates are in [the limits of the hub](hub-limits.md). `hub on` keeps the messages when you replace the program
+with a newer one, but an older program may not open them again: stop the hub and copy `messages.sqlite*` first if you may want to go back.
