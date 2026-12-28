@@ -14,14 +14,15 @@ It works on Android 8 and later. It is tested on Android 14, 15, 16 and 17.
 - It does not save or log messages. The list in the app shows the time, the app and the result.
 - It skips notifications from a work profile.
 - `https` only.
+- It uses the camera only when you tap a button for it, to read a QR code. No picture is kept.
 
 ## Install
 
-1. On your server, run `pingthrough add phone`. Open the page it shows on your phone.
-2. Download the APK from the [latest release](https://github.com/wicolian/pingthrough/releases/latest) and open it. Android asks whether your browser may install apps. Allow it.
-3. On the setup page, tap **Open in the app**. The app shows the name of the server. Tap **Connect** only if it is yours.
+1. Download the APK from the [latest release](https://github.com/wicolian/pingthrough/releases/latest) on the phone and open it. Android asks whether your browser may install apps. Allow it.
+2. On your server, run `pingthrough add phone`. It shows a QR code and a link.
+3. In the app, tap **Open camera** and point it at the QR code. Or open the link on the phone and tap **Open in the app** there, or tap **Paste a link instead**. The app shows the name of the server. Tap **Connect** only if it is yours.
 4. The app then asks for one thing at a time. The next part has the exact taps.
-5. At the last step, tap **Send a test**. When it says **It works**, tap **Done**.
+5. At the last step, tap **Send a test**. When it says **It got through**, tap **Done**.
 
 From a computer instead: `adb install pingthrough-VERSION.apk`. Then Android does not restrict the app, and you can skip the "restricted settings" steps below.
 
@@ -31,23 +32,39 @@ These are the names on a phone with plain Android, such as a Pixel. Other brands
 
 ### Android 14
 
-1. **Show when it is on**: tap **Allow**, then **Allow**.
-2. **Read new text messages**: tap **Allow**, then **Allow**.
-3. **Read notifications**: tap **Open settings**, then the switch **Allow notification access**. Android says "Restricted setting". Tap **OK**.
+1. **Let it show when it is on**: tap **Allow the notification**, then **Allow**.
+2. **Let new texts through**: tap **Allow texts**, then **Allow**.
+3. **Let codes from other apps through**: tap **Open settings**, then the switch **Allow notification access**. Android says "Restricted setting". Tap **OK**.
 4. Go back to pingthrough. It now says what to do. Tap **App info**. Tap the three dots at the top right, then **Allow restricted settings**.
 5. Go back, tap **Open settings** again, then the switch, then **Allow**.
 
 ### Android 15, 16 and 17
 
-1. **Show when it is on**: tap **Allow**, then **Allow**.
-2. **Read new text messages**: tap **Allow**. Android says "App was denied access to SMS". Tap **OK** (**Close** on newer versions).
+1. **Let it show when it is on**: tap **Allow the notification**, then **Allow**.
+2. **Let new texts through**: tap **Allow texts**. Android says "App was denied access to SMS". Tap **OK** (**Close** on newer versions).
 3. pingthrough now says what to do. Tap **App info**. Tap the three dots at the top right, then **Allow restricted settings**.
-4. Go back to pingthrough and tap **Allow**, then **Allow**.
-5. **Read notifications**: tap **Open settings**, then the switch **Allow notification access**, then **Allow**.
+4. Go back to pingthrough and tap **Allow texts**, then **Allow**.
+5. **Let codes from other apps through**: tap **Open settings**, then the switch **Allow notification access**, then **Allow**.
 
 The three dots appear only after Android has refused once, so do the steps in this order.
 
-On every version, the app then asks for **Run while the phone sleeps**. You can tap **Skip**. Plain Android does not need it. Some brands stop apps in the background, and then it helps. What you skipped stays at the end of the main screen, so you can allow it later.
+On every version, the app then asks to **run while the phone sleeps**. You can tap **Skip**. Plain Android does not need it. Some brands stop apps in the background, and then it helps. What you skipped is in the settings (the icon at the top right), so you can allow it later.
+
+## Authenticator codes
+
+Your agents can also make the codes of an authenticator app, without the phone. Bring the accounts over once:
+
+1. In Google Authenticator: menu, **Transfer accounts**, **Export accounts**. Pick only what your agents need.
+2. Take a screenshot of each QR code. If Android does not let you, turn off **Privacy screen** in the settings of Google Authenticator first.
+3. Share the screenshots to pingthrough from your photo app. Or open pingthrough, the icon at the top right, **Authenticator codes**, **Add**, and choose them, paste one, or use the camera.
+
+The app reads the QR codes on the phone, sends the accounts to your server at once, and says what happened to each one. Then it offers to delete the screenshots, because they hold your keys. Do that.
+
+- Accounts about money or identity are taken out on the phone. They never leave it.
+- While the app is paused, nothing is sent. It waits until you turn it on.
+- An export can be several QR codes. The app says which part it has, for example "2 of 3 read".
+- Links that start with `otpauth://` or `otpauth-migration://` open in the app too.
+- The keys are kept in memory until your server has them, never in a file or a log.
 
 ## When Android hides a code
 
@@ -88,6 +105,8 @@ Android 17 holds back every text message with a code for three hours from apps t
     cd android
     ./gradlew testDebugUnitTest assembleDebug
 
-Every push runs [the workflow](../.github/workflows/android.yml): unit tests for the filter and the code finder, then `e2e/e2e.py` on emulators with Android 14, 15, 16 and 17. That test installs the app the way a download is installed, taps through the permissions above, and sends real text messages and notifications to a small test server. It checks that codes arrive with the screen off and after a restart, and that bank messages never do.
+Every push runs [the workflow](../.github/workflows/android.yml): unit tests for the filter and the code finder, then `e2e/e2e.py` on emulators with Android 14, 15, 16 and 17. That test installs the app the way a download is installed, taps through the permissions above, and sends real text messages and notifications to a small test server. It checks that codes arrive with the screen off and after a restart, and that bank messages never do. It also imports a made-up export from an authenticator app. One more job takes pictures of every screen by day, at night, with large text and on a small phone.
+
+The look is in [`design/`](../design/README.md). `pictures.py` copies its pictures into the app.
 
 A tag such as `v1.2.3` adds the APK to the release. Without the secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`, the file name ends in `-debug-signed.apk`. Android updates an app only if the new version has the same signature.

@@ -4,7 +4,7 @@
 A small server on this computer plays the person's server (see docs/protocol.md). The emulator reaches it at 10.0.2.2.
 Every check that something did NOT arrive is followed by a message that must arrive, so silence is never the proof.
 """
-import argparse, http.server, json, os, random, re, shlex, subprocess, sys, threading, time, urllib.parse
+import argparse, base64, http.server, json, os, random, re, shlex, subprocess, sys, threading, time, urllib.parse
 import xml.etree.ElementTree as ET
 
 PKG = "io.github.wicolian.pingthrough"
@@ -108,6 +108,7 @@ class Server(http.server.ThreadingHTTPServer):
         self.url = f"http://10.0.2.2:{self.server_port}/p/{self.token}"
         self.host = f"10.0.2.2:{self.server_port}"
         self.keep, self.away, self.checks, self.got = keep, False, 0, []
+        self.uris, self.accounts = [], {}  # authenticator links that came, and name -> secret
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
     def count(self, part): return sum(part in m["text"] for _, m in self.got)
@@ -118,6 +119,26 @@ class Server(http.server.ThreadingHTTPServer):
         while time.time() - start < seconds:
             if self.count(part): return round(time.time() - start, 1)
             time.sleep(0.1)
+
+def fields(data):
+    """The (number, value) pairs of a protobuf message."""
+    at = 0
+    def number():
+        nonlocal at; n = shift = 0
+        while True:
+            b = data[at]; at += 1; n |= (b & 127) << shift; shift += 7
+            if b < 128: return n
+    while at < len(data):
+        key = number(); size = number()
+        if key & 7 == 2: yield key >> 3, data[at:at + size]; at += size
+        else: yield key >> 3, size
+
+def accounts_in(uri):
+    """(name, secret) of each account in the link of an authenticator QR code."""
+    u = urllib.parse.urlsplit(uri); q = dict(urllib.parse.parse_qsl(u.query))
+    if u.scheme == "otpauth": return [(urllib.parse.unquote(u.path.lstrip("/")).replace(":", ": "), q["secret"].encode())]
+    export = [dict(fields(v)) for k, v in fields(base64.b64decode(q["data"])) if k == 1]
+    return [(f"{a[3].decode()}: {a[2].decode()}", a[1]) for a in export]
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -131,6 +152,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.answer(200 if ok else 403, {"ok": True, "device": "test", "keep": self.server.keep} if ok else {"error": "unknown device"})
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == f"/p/{self.server.token}/accounts":
+            result = {}
+            self.server.uris += body["uris"]
+            for name, secret in (a for uri in body["uris"] for a in accounts_in(uri)):
+                result[name] = "already here" if name in self.server.accounts else "added"
+                self.server.accounts[name] = secret
+            return self.answer(200, {"accounts": result})
         if self.path != f"/p/{self.server.token}": return self.answer(403, {"error": "unknown device"})
         if self.server.away: return self.answer(503, {"error": "away"})
         self.server.got.append((time.time(), body))
@@ -183,7 +211,7 @@ def pairing(server):
     check("the pair screen shows the host", server.host in seen)
     check("the pair screen does not show the secret", server.token not in seen)
     tap("Cancel"); open_app()
-    check("a link alone does not pair, and does not even call the server", server.checks == 0 and find("Continue") is not None)
+    check("a link alone does not pair, and does not even call the server", server.checks == 0 and find("Open camera") is not None)
     open_link("https://10.0.2.2/p/short"); check("a broken link is refused", find("This link does not work") is not None)
     tap("Close")
     open_link(server.url); tap("Connect"); time.sleep(3); open_app()
@@ -197,9 +225,9 @@ def pairing(server):
 
 def allow_restricted_settings(need):
     """What the app says to do: App info, three dots, Allow restricted settings, and back."""
-    if not check("after the refusal the app says what to do", find(f"App info: {need}") is not None): open_app()
+    if not check("after the refusal the app says what to do", find("App info") is not None): open_app()
     shot(f"05-refused-{need.split()[1]}")
-    tap(f"App info: {need}", 5, scroll=True); time.sleep(1)
+    tap("App info", 5, scroll=True); time.sleep(1)
     check("its button opens App info", find("Force stop") is not None)
     if not tap("More options", 5): return False
     shot("05-app-info-menu"); note(f"App info menu: {[t for t in texts() if len(t) < 60]}")
@@ -215,9 +243,9 @@ def reader_allowed(): return READER in sh("settings get secure enabled_notificat
 
 def permissions(server):
     open_app()
-    tap("Allow: Show when it is on", scroll=True); shot("04-ask-notifications"); tap("Allow", 5); time.sleep(1)
+    tap("Allow the notification", scroll=True); shot("04-ask-notifications"); tap("Allow", 5); time.sleep(1)
 
-    open_app(); tap("Allow: Read new text messages", scroll=True); time.sleep(1); shot("04-ask-sms")
+    open_app(); tap("Allow texts", scroll=True); time.sleep(1); shot("04-ask-sms")
     asked = texts(); note(f"SMS question: {asked}"); blocked = is_blocked(asked)
     note(f"SMS blocked as a restricted setting: {blocked}")
     if not blocked: tap("Allow", 5)
@@ -225,17 +253,17 @@ def permissions(server):
 
     if not sms_allowed():
         note(f"restricted settings allowed by taps: {allow_restricted_settings('Read new text messages')}")
-        tap("Allow: Read new text messages", scroll=True); shot("07-ask-sms-again"); tap("Allow", 5)
+        tap("Allow texts", scroll=True); shot("07-ask-sms-again"); tap("Allow", 5)
     check("SMS permission given by taps", sms_allowed())
 
-    open_app(); tap("Open settings: Read notifications", scroll=True); time.sleep(1); shot("08-notification-access")
+    open_app(); tap("Open settings", scroll=True); time.sleep(1); shot("08-notification-access")
     note(f"notification access page: {[t for t in texts() if len(t) < 200]}")
     tap("Allow notification access", 5); time.sleep(1); shot("09-notification-access-question")
     asked = texts(); note(f"question: {asked}")
     if is_blocked(asked):
         note("notification access blocked as a restricted setting"); tap("OK|Close|Got it", 3); back_to_app()
         note(f"restricted settings allowed by taps: {allow_restricted_settings('Read notifications')}")
-        tap("Open settings: Read notifications", scroll=True); tap("Allow notification access", 5); shot("10-notification-access-again")
+        tap("Open settings", scroll=True); tap("Allow notification access", 5); shot("10-notification-access-again")
     tap("Allow", 5); time.sleep(1)
     check("notification access given by taps", reader_allowed())
 
@@ -244,11 +272,11 @@ def permissions(server):
     sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS", check=False)
     if not reader_allowed(): sh(f"cmd notification allow_listener {READER}")
     open_app(); check("the reader is connected", reader_connected()); shot("10-setup-battery")
-    check("the battery step can be skipped", tap("Skip: Run while the phone sleeps", scroll=True)); shot("10-setup-test")
+    check("the battery step can be skipped", tap("Skip", scroll=True)); shot("10-setup-test")
     tap("Send a test", scroll=True); time.sleep(2); shot("10-setup-works")
-    check("the setup ends with a code that arrived", find("It works") is not None and server.count("test code") == 1)
+    check("the setup ends with a code that arrived", find("It got through.") is not None and server.count("test code") == 1)
     tap("Done", scroll=True); shot("11-on")
-    check("then the app says On", find("On") is not None)
+    check("then the app says On", find("Codes are going to .*") is not None)
     node = open_shade(); shot("12-shade")
     check("the permanent notification is there", node is not None)
     sh("cmd statusbar collapse")
@@ -352,8 +380,8 @@ def pause(server):
     check("the notification has a Pause button", tap("Pause", 5)); shot("16-paused-shade"); sh("cmd statusbar collapse")
     c = code(); sms(f"{c} is your GitHub code"); time.sleep(8)
     open_app(); shot("17-paused")
-    check("the app says Paused", find("Paused") is not None)
-    tap("Resume"); time.sleep(1)
+    check("the app says Paused", find("Paused. Nothing leaves this phone.") is not None)
+    tap("Turn on"); time.sleep(1)
     ok, later = arrives("after Resume codes arrive again", server, lambda c: sms(f"{c} is your GitHub code"))
     check("a code that came during the pause was never sent", server.count(c) == 0)
 
@@ -372,12 +400,63 @@ def test_button(server):
     shot("19-test")
 
 def whole_notifications(server):
-    open_app()
+    open_app(); tap("Settings"); shot("20-settings")
     check("with a server that keeps codes only, whole apps cannot be picked", not tap("Choose apps", 8, scroll=True) and find("Whole notifications") is not None)
-    server.keep = "all"; sh("input keyevent HOME"); open_app(); time.sleep(2)
+    server.keep = "all"; sh("input keyevent HOME"); open_app(); time.sleep(2); tap("Settings")
     tap("Choose apps", 8, scroll=True); time.sleep(3); shot("20-apps")
     check("the app picker opens for a server that keeps all", find("Done") is not None)
     tap("Done")
+
+EXPORTS = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "exports", f"export-{i}.png") for i in (1, 2, 3)]
+
+def on_phone():
+    """The export pictures in the phone's own collection: name -> id."""
+    rows = sh("content query --uri content://media/external/images/media --projection _id:_display_name", check=False)
+    return {name: int(i) for i, name in re.findall(r"_id=(\d+), _display_name=(export-\d\.png)", rows)}
+
+def put_exports():
+    for path in EXPORTS: adb("push", path, f"/sdcard/Pictures/{os.path.basename(path)}")
+    for _ in range(10):
+        sh("content call --uri content://media --method scan_volume --arg external_primary", check=False); time.sleep(2)
+        if len(on_phone()) == 3: return on_phone()
+    raise RuntimeError("the phone did not find the pictures")
+
+def share(*ids):
+    """What the share button of a photo app does."""
+    uris = [f"content://media/external/images/media/{i}" for i in ids]
+    extra = f"-a android.intent.action.SEND --eu android.intent.extra.STREAM {uris[0]}" if len(uris) == 1 else \
+        f"-a android.intent.action.SEND_MULTIPLE --eua android.intent.extra.STREAM {','.join(uris)}"
+    sh(f"am start -W -f 0x10000001 {extra} -t image/png -n {PKG}/.ImportActivity"); time.sleep(4)
+
+def authenticator(server):
+    """An export in three pictures: one is shared from a photo app, two are chosen in the app."""
+    ids = put_exports()
+    open_app(); tap("Pause"); share(ids["export-1.png"]); shot("30-import-paused")
+    check("while paused, a shared export is not sent", find("Paused. Nothing leaves this phone.") is not None and not server.uris)
+    tap("Turn on"); time.sleep(3); shot("31-import-part")
+    check("after Turn on it is sent, and the app says what is missing", len(server.accounts) == 10 and find("1 of 3 read.") is not None, len(server.accounts))
+    tap("Choose screenshots"); time.sleep(3); shot("32-import-picker")
+    seen = nodes(); note(f"picker: {[t for t in texts() if len(t) < 60][:14]}")
+    thumbs = [n for n in seen if re.match("(Photo|Screenshot|Image) taken on", n.get("content-desc") or "", re.I)]
+    for n in thumbs[:3]: sh("input tap %d %d" % center(n)); time.sleep(0.7)
+    chosen = len(thumbs) >= 3 and tap("Add.*|Done", 5)
+    time.sleep(4)
+    note(f"chosen in the picker: {chosen}")
+    if not check("the pictures can be chosen in the app", len(server.accounts) == 30, len(server.accounts)):
+        share(*ids.values())
+    shot("33-import-done")
+    check("all accounts of the three codes arrive", len(server.accounts) == 30 and find("accounts are in.") is not None, len(server.accounts))
+    check("the bank account in the export never left the phone", not any("Bank" in name for uri in server.uris for name, _ in accounts_in(uri)))
+    check("the app names it, and what happened", tap("Example Bank: sam@example.com", 20, scroll=True)); shot("34-import-list")
+    for _ in range(4): sh("input swipe 500 700 500 2100 150")
+    offered = tap("Delete 3 screenshots", 5); time.sleep(2); shot("35-import-delete"); note(f"question: {[t for t in texts() if len(t) < 90][:8]}")
+    tap("Allow|Delete|Move to trash", 5); time.sleep(3); shot("36-import-deleted")
+    check("the app offers to delete the pictures, and then they are gone", offered and not on_phone(), on_phone())
+    sh("am start -W -a android.intent.action.VIEW -d " + shlex.quote(f"otpauth://totp/Example%20Shop:sam?secret={LINK_SECRET}&issuer=Example%20Shop")
+       + f" -n {PKG}/.ImportActivity"); time.sleep(3); shot("37-import-link")
+    check("an otpauth link opens in the app and is sent", "Example Shop: sam" in server.accounts)
+
+LINK_SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
 
 def restart(server):
     adb("reboot"); time.sleep(20); adb("wait-for-device", timeout=300)
@@ -395,19 +474,74 @@ def nothing_is_saved(server):
     log = sh(f"logcat -d --uid $(pm list packages -U {PKG} | sed 's/.*uid://')", check=False)
     check("the app's files were read", server.token in files)
     check("no code is in the app's files", not any(c in files for c in used))
+    secrets = [x for uri in server.uris for _, s in accounts_in(uri) for x in (base64.b32encode(s).decode(), base64.b64encode(s).decode()[:24])]
+    secrets += [LINK_SECRET] + [uri[40:80] for uri in server.uris]
+    check("no authenticator secret is in the app's files or log", server.uris != [] and not any(x in files or x in log for x in secrets))
     check("no code or secret is in the app's log", not any(c in log for c in used | {server.token}), f"{len(log)} characters")
 
+def day(): sh("cmd uimode night no"); time.sleep(2)
+def night(): sh("cmd uimode night yes"); time.sleep(2)
+def text_size(scale): sh(f"settings put system font_scale {scale}"); time.sleep(2)
+def screen_size(size=None, density=None):
+    sh(f"wm size {size or 'reset'}"); sh(f"wm density {density or 'reset'}"); time.sleep(4)
+    sh("wm dismiss-keyguard", check=False)
+
+def end_of_page(): sh("input swipe 500 1000 500 300 200", check=False); time.sleep(1)
+
 def looks():
-    open_app(); shot("21-main-light")
-    sh("input swipe 500 1800 500 500 300"); time.sleep(1); shot("22-main-light-end")
-    sh("cmd uimode night yes"); time.sleep(2); open_app(); shot("23-main-dark")
-    sh("input swipe 500 1800 500 500 300"); time.sleep(1); shot("24-main-dark-end")
-    open_link("https://codes.example.com/p/" + "A" * 43); shot("25-replace-dark"); tap("Cancel")
-    sh("settings put system font_scale 1.5"); time.sleep(2); open_app(); shot("26-main-dark-large-text")
-    sh("settings put system font_scale 1.0"); sh("cmd uimode night no")
+    """Pictures only: the paired app by day, at night, with the largest text, and on a small phone."""
+    def tour(name, all_screens=True):
+        open_app(); shot(f"{name}-home"); end_of_page(); shot(f"{name}-home-end")
+        open_app(); tap("Settings", 5, scroll=True); shot(f"{name}-settings"); end_of_page(); end_of_page(); shot(f"{name}-settings-end")
+        open_app(); tap("Send a test", 5, scroll=True); time.sleep(2); shot(f"{name}-arrived")
+        open_app(); tap("Pause", 5, scroll=True); time.sleep(1); shot(f"{name}-paused"); tap("Turn on", 5, scroll=True)
+        sh(f"am start -W -f 0x10008000 -n {PKG}/.ImportActivity"); time.sleep(1); shot(f"{name}-import")
+        open_link("https://codes.example.com/p/" + "A" * 43); shot(f"{name}-replace"); tap("Cancel", 5, scroll=True)
+    text_size("1.0"); day(); tour("40-day")
+    night(); tour("41-night")
+    day(); text_size("2.0"); tour("42-text200"); text_size("1.0")
+    screen_size("720x1280", 320); tour("43-small"); screen_size()
+    day()
+
+def first_look(server):
+    """Every screen before and during the setup, without going through Android's questions."""
+    for name, change, back in (("day", day, None), ("night", night, day), ("text200", lambda: text_size("2.0"), lambda: text_size("1.0")),
+                               ("small", lambda: screen_size("720x1280", 320), screen_size)):
+        change()
+        sh(f"pm clear {PKG}"); time.sleep(1)
+        open_app(); shot(f"50-{name}-connect")
+        tap("Paste a link instead", 5, scroll=True); shot(f"51-{name}-paste")
+        open_app(); sh(f"pm grant {PKG} android.permission.CAMERA", check=False); tap("Open camera", 5, scroll=True); time.sleep(4); shot(f"52-{name}-camera")
+        open_link(server.url); shot(f"53-{name}-pair"); tap("Connect", 5, scroll=True); time.sleep(3); open_app(); shot(f"54-{name}-notification")
+        sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS"); open_app(); shot(f"55-{name}-texts")
+        sh(f"pm grant {PKG} android.permission.RECEIVE_SMS"); open_app(); shot(f"56-{name}-apps")
+        sh(f"cmd notification allow_listener {READER}"); open_app(); shot(f"57-{name}-battery")
+        tap("Skip", 5, scroll=True); shot(f"58-{name}-test")
+        tap("Send a test", 5, scroll=True); time.sleep(3); shot(f"59-{name}-arrived"); tap("Done", 5, scroll=True)
+        if back: back()
+
+def history(server):
+    """A few real messages, so that the list at home is a real one."""
+    open_app()
+    notify(f"Your code is {code()}", "Example Bank"); time.sleep(2)
+    for text in ("is your GitHub code", "is your Figma sign-in code"): sms(f"{code()} {text}"); time.sleep(4)
+
+def film(server):
+    """Two short recordings with Android's animations on."""
+    for name in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"): sh(f"settings put global {name} 1")
+    def record(name, steps):
+        for old in ("day", "night"):
+            sh(f"cmd uimode night {'yes' if old == 'night' else 'no'}"); time.sleep(2); steps[0]()
+            camera = subprocess.Popen([ADB, "shell", "screenrecord --size 720x1600 --bit-rate 12000000 --time-limit 12 /sdcard/film.mp4"])
+            time.sleep(1.5); steps[1](); camera.wait(timeout=40)
+            adb("pull", "/sdcard/film.mp4", f"{SHOTS}/film-{name}-{old}.mp4")
+    record("test", (open_app, lambda: tap("Send a test")))
+    record("code", (open_app, lambda: sms(f"{code()} is your GitHub code")))
+    for name in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"): sh(f"settings put global {name} 0")
+    day()
 
 def unpair(server):
-    open_app(); tap("Unpair", 12, scroll=True); shot("27-unpair"); tap("Unpair", 5); time.sleep(2)
+    open_app(); tap("Settings"); tap("Unpair", 12, scroll=True); shot("27-unpair"); tap("Unpair", 5); time.sleep(2)
     c = code(); sms(f"{c} is your GitHub code"); time.sleep(8)
     check("after Unpair nothing is sent", server.count(c) == 0)
     files = sh(f"run-as {PKG} sh -c 'find . -type f | xargs cat' 2>/dev/null | strings", check=False)
@@ -424,6 +558,7 @@ def main():
     global SDK, SHOTS
     p = argparse.ArgumentParser()
     p.add_argument("--test-apk", required=True); p.add_argument("--release-apk", required=True); p.add_argument("--shots", required=True)
+    p.add_argument("--screens", action="store_true", help="only take pictures and films of every screen")
     a = p.parse_args()
     SHOTS = a.shots; os.makedirs(SHOTS, exist_ok=True)
     SDK = int(sh("getprop ro.build.version.sdk")); print(f"Android {sh('getprop ro.build.version.release')}, API {SDK}")
@@ -440,11 +575,14 @@ def main():
         ("Codes from other apps", lambda: other_apps(server)),
         ("The SMS app's notification", lambda: sms_app(server)), ("WebOTP", lambda: web_otp(server)),
         ("Screen off", lambda: asleep(server)), ("Server away", lambda: server_away(server)), ("Pause", lambda: pause(server)),
-        ("A second link", lambda: other_link(server)), ("Test button", lambda: test_button(server)),
+        ("Authenticator import", lambda: authenticator(server)), ("A second link", lambda: other_link(server)), ("Test button", lambda: test_button(server)),
         ("Whole notifications", lambda: whole_notifications(server)), ("Restart", lambda: restart(server)),
         ("What is saved", lambda: nothing_is_saved(server)), ("Looks", looks), ("Unpair", lambda: unpair(server)),
         ("Release build", lambda: release_build(a.release_apk, server)),
     ]
+    if a.screens:
+        steps = [("Before and in the setup", lambda: first_look(server)), ("Authenticator import", lambda: authenticator(server)),
+                 ("Messages", lambda: history(server)), ("Looks", looks), ("Film", lambda: film(server))]
     for name, step in steps:
         print(f"\n{name}", flush=True)
         try: step()
