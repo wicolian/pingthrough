@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+build/
+dist/
+*.egg-info/
+.gradle/
+local.properties
+*.jks
+*.keystore
+*.apk
+.DS_Store
