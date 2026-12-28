@@ -44,6 +44,83 @@ class Hub(unittest.TestCase):
         self.cli("access", "publisher", "build", "rw")
         return self.cli("token", "publisher")
 
+    def test_large_pushover_request_requires_token_in_metadata(self):
+        import base64
+        app = self.cli("app")
+        user = self.cli("recipient", "iphone")
+        data = {"user": user, "message": "forecast"}
+        attachment = base64.b64encode(b"abc" * 18000).decode()
+        # Token placement is flexible for ordinary messages, including small files.
+        self.request("/1/messages.json", {**data, "attachment_base64": "YWJj", "token": app})
+        with self.subTest("missing credentials"):
+            self.request("/1/messages.json", {**data, "attachment_base64": attachment}, status=413)
+        with self.subTest("late credentials"):
+            self.request("/1/messages.json", {**data, "attachment_base64": attachment, "token": app}, status=413)
+        self.request("/1/messages.json", {"token": app, **data, "attachment_base64": attachment})
+        self.assertEqual(len(self.http(f"/p/{self.token}/feed")[1]["messages"]), 2)
+
+    def test_template_body_is_metadata_even_on_a_file_capable_route(self):
+        token = self.writer()
+        body = {"name": "forecast", "notes": "a" * 65536}
+        self.request("/build", body, token, 413, Template="yes", Message="{{.name}}")
+        self.request("/build", b"b" * 65537, token, Filename="forecast.csv")
+
+    def test_concurrent_small_valid_posts_do_not_compete_for_upload_slots(self):
+        import http.client
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+
+        app = self.cli("app")
+        user = self.cli("recipient", "iphone")
+        together = threading.Barrier(10, timeout=5)
+
+        def send(index):
+            data = json.dumps(dict(token=app, user=user, message=f"build {index}")).encode()
+            client = http.client.HTTPConnection("127.0.0.1", self.port, timeout=8)
+            try:
+                client.request("POST", "/1/messages.json", headers={
+                    "Content-Type": "application/json", "Content-Length": str(len(data))})
+                together.wait()
+                client.send(data)
+                return client.getresponse().status
+            finally:
+                client.close()
+
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            self.assertEqual(list(pool.map(send, range(10))), [200] * 10)
+
+    def test_delayed_upload_quota_is_per_publisher_and_released_on_cancel(self):
+        first = self.writer()
+        second = self.cli("token", "publisher")
+        options = {"Delay": "1h", "Filename": "report.csv"}
+        file = b"a" * 5_100_000
+        self.request("/build/report1", file, first, **options)
+        self.request("/build/report2", file, first, 429, **options)
+        self.request("/build/report2", file, second, **options)
+        self.request("/build/report1", token=first, method="DELETE")
+        self.request("/build/report3", file, first, **options)
+
+    def test_escaped_base64_is_charged_as_attachment_and_tags_are_bounded(self):
+        import base64
+        data = dict(token=self.cli("app"), user=self.cli("recipient", "iphone"), message="picture")
+        raw = bytes([255]) * 60000
+        encoded = json.dumps(dict(data, attachment_base64=base64.b64encode(raw).decode()))
+        self.request("/1/messages.json", encoded.replace("/", "\\/").encode(), **{"Content-Type": "application/json"})
+        item = self.http(f"/p/{self.token}/feed")[1]["messages"][0]
+        self.assertEqual(self.request(f"/p/{self.token}/file/" + item["id"]), raw)
+        self.request("/1/messages.json", dict(data, priority=2, retry=30, expire=300, tags="é" * 257), status=400)
+
+    def test_mcp_null_fields_are_not_display_text(self):
+        calls = [("tell_user", {"text": None}), ("publish", {"topic": "build", "message": None}),
+                 ("tell_user", {"text": "Done", "from": None})]
+        raw = "".join(json.dumps({"id": i, "method": "tools/call", "params": {"name": name, "arguments": args}}) + "\n"
+                      for i, (name, args) in enumerate(calls))
+        results = self.run_cli("mcp", input=raw).stdout.splitlines()
+        self.assertEqual([json.loads(line)["result"]["isError"] for line in results], [True, True, False])
+        recent = self.http(f"/p/{self.token}/now")[1]["recent"]
+        self.assertEqual([(item["text"], item["from"]) for item in recent], [("Done", "An agent")])
+        self.assertEqual(self.http(f"/p/{self.token}/feed")[1]["messages"], [])
+
     def test_template_bounds_apply_before_and_during_rendering(self):
         token = self.writer()
         for pattern, text in (("{{.job|trim}}", " " * 4096 + "x"),
