@@ -11,7 +11,7 @@ struct HomeView: View {
     }
 
     var body: some View {
-        Page(tube: tube, top: 0.42, lift: 34) {
+        Page(tube: tube, top: model.recent.count > 2 ? 0.42 : 0.5, lift: 34) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(headline).headline(34).contentTransition(.opacity)
                 if let help { Text(help).help() }
@@ -31,7 +31,7 @@ struct HomeView: View {
         switch model.reach {
         case .removed: return "This link was removed."
         case .no: return "\(model.name) is not answering."
-        default: return model.textsArrive ? "Codes are going to \(model.name)." : "\(model.name) is ready for your codes."
+        default: return model.textsArrive ? "All quiet. Codes go to \(model.name)." : "All quiet. \(model.name) is ready."
         }
     }
 
@@ -68,18 +68,26 @@ struct HomeView: View {
     }
 
     @ViewBuilder private var list: some View {
-        Button { model.pages.append(.accounts) } label: { Row(symbol: "qrcode", kind: .yellow, title: "Add authenticator accounts", detail: "From a screenshot of the QR code", opens: true) }.buttonStyle(.plain)
+        if !UserDefaults.standard.bool(forKey: "imported"), model.reach != .removed {
+            Button { model.pages.append(.accounts) } label: { Row(icon: .symbol("qrcode", .yellow), title: "Add your authenticator", detail: "From screenshots of its QR codes", opens: true) }.buttonStyle(.plain)
+        }
         TimelineView(.everyMinute) { _ in
-            VStack(spacing: 0) { ForEach(model.recent.prefix(20)) { line($0) } }
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(model.recent.prefix(30)) { line($0) }
+                if model.recent.isEmpty, model.reach != .removed {
+                    Text("Codes and messages from your agents show up here.").onest(16, 450, height: 1.42).foregroundStyle(look.sub).padding(.vertical, 18)
+                }
+            }
         }
     }
 
     @ViewBuilder private func line(_ line: Model.Line) -> some View {
+        let time = Words.ago(line.at)
         switch line.what {
-        case .entry(let e): Row(symbol: Words.symbol(e), kind: e.result == .heldBack || e.result == .paused || e.result == .failed || e.kind != .text ? .soft : .message, title: Words.title(e), detail: Words.detail(e, server: model.name), time: Words.ago(line.at))
-        case .ended(let e) where e.answer == nil:
-            Button { model.show(e) } label: { Row(symbol: "bell.fill", title: e.from, detail: e.text, time: Words.ago(line.at)) }.buttonStyle(.plain)
-        case .ended(let e): Row(symbol: e.by.isEmpty ? "hourglass" : "checkmark", title: e.text, detail: Words.answer(e, device: model.now.device), time: Words.ago(line.at))
+        case .entry(let e): Row(icon: Words.icon(e), title: Words.title(e), detail: Words.detail(e, server: model.name), time: time).accessibilityElement(children: .combine)
+        case .message(let m): Button { model.show(m) } label: { Row(icon: .of(m.sender), title: m.sender, detail: m.headline, time: time) }.buttonStyle(.plain)
+        case .ended(let e) where e.answer == nil: Button { model.show(e) } label: { Row(icon: .of(e.from), title: e.from, detail: e.text, time: time) }.buttonStyle(.plain)
+        case .ended(let e): Row(icon: .of(e.from), title: Words.question(e.text), detail: Words.answer(e, device: model.now.device), time: time).accessibilityElement(children: .combine)
         }
     }
 }
@@ -89,14 +97,15 @@ enum Words {
         let s = Int(Date().timeIntervalSince(at))
         return s < 60 ? "now" : s < 3600 ? "\(s / 60) min" : s < 86400 ? "\(s / 3600) h" : "\(s / 86400) d"
     }
-    static func symbol(_ e: Entry) -> String {
+    /// Plain symbols: these are not messages from one app.
+    static func icon(_ e: Entry) -> Icon {
         switch (e.kind, e.result) {
-        case (_, .failed): "exclamationmark"
-        case (_, .paused): "pause.fill"
-        case (_, .heldBack): "lock"
-        case (.test, _): "paperplane.fill"
-        case (.accounts, _): "qrcode"
-        default: "message.fill"
+        case (_, .failed): .symbol("exclamationmark")
+        case (_, .paused): .symbol("pause.fill")
+        case (_, .heldBack): .symbol("lock")
+        case (.test, _): .symbol("paperplane")
+        case (.accounts, _): .symbol("qrcode")
+        default: .symbol("bubble.left")
         }
     }
     static func title(_ e: Entry) -> String {
@@ -108,7 +117,7 @@ enum Words {
     }
     static func detail(_ e: Entry, server: String) -> String {
         switch e.result {
-        case .kept: "Went through"
+        case .kept: e.kind == .accounts ? "Copied to \(server)" : "Went to \(server)"
         case .duplicate: "Was there already"
         case .heldBack: "\(server) dropped it"
         case .noCode: "No code in it, so not kept"
@@ -117,9 +126,11 @@ enum Words {
         case .paused: "Stayed on this phone"
         }
     }
+    /// Only the question, without what explains it.
+    static func question(_ text: String) -> String { text.firstIndex(of: "?").map { String(text[...$0]) } ?? text }
     static func answer(_ e: Server.Ended, device: String) -> String {
         if e.by.isEmpty { return "\(e.from) got no answer" }
         let what = ["yes": "Yes", "no": "No"][e.answer ?? ""] ?? e.choice ?? ""
-        return e.by == device ? "You said \(what)" : "\(what), from \(e.by)"
+        return e.by == device ? (e.answer == "choice" ? "You chose \(what)" : "You said \(what)") : "\(what), from \(e.by)"
     }
 }

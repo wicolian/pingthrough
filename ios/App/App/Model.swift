@@ -30,7 +30,8 @@ import Observation
 
     private var over: Set<String> = []
     private var read: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "read") ?? [])
-    private var checked = Date.distantPast, fed = Date.distantPast
+    private var checked = Date.distantPast
+    private var fed = Date.distantPast
     /// Alarms this phone is done with, and until when.
     private var hushed: [String: Date] = [:]
 

@@ -15,26 +15,39 @@ struct AccountsView: View {
 
     private var tube: Tube {
         switch job.state {
-        case .ready, .stopped: .empty
-        case .reading: .on
-        case .sending: .top
-        case .done: job.here > 0 ? .out : .empty
+        case .ready: .many
+        case .stopped: .empty
+        case .reading, .sending: .busy
+        case .done: job.here > 0 ? .in : .empty
         }
     }
-    private var asking: Bool { job.state == .ready }
+    /// What to do with the screenshots now. They hold the keys.
+    private var after: String? {
+        if let deleted { return deleted ? "The screenshots are gone. Photos still keeps them under Recently Deleted for 30 days, so empty that too." : "Photos did not delete them. Please do it there yourself: they hold your keys." }
+        guard job.here > 0, job.parts.missing == 0 else { return nil }
+        let n = job.photos.count
+        return "Your agents on **\(model.name)** can get these codes now. " + (n == 0 ? "If you took a screenshot, delete it: it holds your keys." : n == 1 ? "The screenshot holds your keys, so delete it." : "The \(n) screenshots hold your keys, so delete them.")
+    }
+
+    /// What to look for: the app, and the QR codes it shows. The codes are drawn and hold nothing.
+    private var shots: some View {
+        HStack(spacing: 10) {
+            card { if let logo = UIImage(named: "google-authenticator.png") { Image(uiImage: logo).resizable().scaledToFit().frame(width: 62) } }
+            ForEach(0..<3, id: \.self) { _ in card { Image(systemName: "qrcode").resizable().scaledToFit().frame(width: 52).foregroundStyle(Color(hex: 0x0b1a2b)) } }
+        }.accessibilityHidden(true)
+    }
+    private func card(@ViewBuilder _ what: () -> some View) -> some View {
+        what().frame(width: 74, height: 98).background(.white, in: .rect(cornerRadius: 14, style: .continuous)).shadow(color: Color(hex: 0x123355).opacity(0.28), radius: 12, y: 11)
+    }
 
     var body: some View {
-        Page(tube: tube, top: job.state == .done ? 0.36 : 0.3, lift: job.state == .done ? 40 : 0) {
+        Page(tube: tube, top: job.state == .done ? 0.33 : 0.3, lift: job.state == .done ? 96 : 0) {
             VStack(alignment: .leading, spacing: 0) {
-                if asking {
-                    Text(over ? "Let go. We read it here." : "Drop in your QR code.").headline()
-                    Text("In your authenticator app choose Transfer accounts, then Export. Take a screenshot and pick it here.").help()
-                } else { AccountsWords(model: job, server: model.name) }
-                if job.state == .done, let deleted {
-                    Text(deleted ? "The screenshots are gone. Photos keeps them under Recently Deleted for 30 days: empty that too." : "Photos did not delete them. Please delete them there yourself: they hold the keys.").help()
-                } else if job.state == .done, job.here > 0, job.parts.missing == 0 {
-                    Text(job.photos.isEmpty ? "If you took a screenshot, delete it now: it holds the keys to these accounts." : "Now delete the \(job.photos.count == 1 ? "screenshot" : "screenshots"): \(job.photos.count == 1 ? "it holds" : "they hold") the keys to these accounts.").help()
-                }
+                if job.state == .ready {
+                    shots.padding(.bottom, 24)
+                    Text(over ? "Let go to drop it in." : "Drop in your authenticator.").headline()
+                    Text("Export in Google Authenticator, screenshot it, drop it here. The picture never leaves this phone.").help()
+                } else { AccountsWords(model: job, server: model.name, after: after) }
                 buttons.padding(.top, 24)
             }.words()
             if job.state == .done { Sheet { AccountsList(model: job) }.padding(.top, 14) }
@@ -58,13 +71,13 @@ struct AccountsView: View {
     @ViewBuilder private var buttons: some View {
         switch job.state {
         case .ready: ways(first: "Choose screenshots")
-        case .reading, .sending: ProgressView().controlSize(.large).tint(look.ink).frame(height: 60)
+        case .reading, .sending: EmptyView()
         case .done:
-            if job.parts.missing > 0 { ways(first: job.parts.missing == 1 ? "Add the last one" : "Add the others") }
+            if job.parts.missing > 0 { ways(first: "Add \(job.parts.names)") }
             else if job.here == 0 { ways(first: "Choose another") }
             else if !job.photos.isEmpty, deleted == nil {
                 Button(job.photos.count == 1 ? "Delete the screenshot" : "Delete \(job.photos.count) screenshots") { Task { await delete() } }.buttonStyle(.main)
-                Button("I will do it later") { model.pages.removeLast() }.buttonStyle(.plainText).padding(.top, 6)
+                Button("Keep them") { model.pages.removeLast() }.buttonStyle(.plainText).padding(.top, 6)
             } else {
                 Button("Done") { model.pages.removeLast() }.buttonStyle(.main)
                 Button("Add more accounts") { picked = []; job = Import(); deleted = nil }.buttonStyle(.plainText).padding(.top, 6)
@@ -77,13 +90,13 @@ struct AccountsView: View {
         }
     }
 
-    /// Every way in: Photos, the clipboard and the camera. Dropping a picture on the screen works too.
+    /// Every way in: Photos, the camera and the clipboard. Dropping a picture on the screen works too, and so does the Share sheet.
     private func ways(first: String) -> some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 6) {
             Button(first) { picking = true }.buttonStyle(.main)
             HStack(spacing: 10) {
-                PasteControl(types: ["public.image"], tall: true) { providers in Task { await job.read(await providers.pictures()); note() } }.frame(height: 56)
-                Button { camera = true } label: { Label("Camera", systemImage: "camera") }.buttonStyle(.quiet)
+                Button("Use the camera") { camera = true }.buttonStyle(.plainText)
+                PasteControl(types: ["public.image"]) { providers in Task { await job.read(await providers.pictures()); note() } }.frame(maxWidth: .infinity).frame(height: 48)
             }
         }
     }
@@ -97,7 +110,7 @@ struct AccountsView: View {
         note(); picked = []
     }
 
-    private func note() { if job.state == .done, job.here > 0, model.history.first?.kind != .accounts || model.history.first?.count != job.here { model.remember(Entry(kind: .accounts, result: .kept, count: job.here)) } }
+    private func note() { if job.state == .done, job.here > 0, model.history.first?.kind != .accounts || model.history.first?.count != job.here { model.remember(Entry(kind: .accounts, result: .kept, count: job.here)); UserDefaults.standard.set(true, forKey: "imported") } }
 
     /// iOS shows its own question before it deletes anything.
     private func delete() async {

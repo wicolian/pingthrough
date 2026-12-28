@@ -12,8 +12,8 @@ struct Look: Equatable {
     static func of(dark: Bool, paused: Bool = false) -> Look {
         let ink = Color(hex: 0x0b1a2b), yellow = Color(hex: 0xffc21a), black = Color(hex: 0x141414)
         if dark {
-            return Look(dark: true, paused: paused, sky: Color(hex: paused ? 0x191d22 : 0x07183a), ink: .white, dim: Color(hex: paused ? 0xc3cad3 : 0xb7c8e2),
-                        sheet: Color(hex: paused ? 0x2a3038 : 0x1b335b), sub: Color(hex: paused ? 0xb0b8c2 : 0xa9bad6), soft: Color(hex: paused ? 0x3b434e : 0x2a4470),
+            return Look(dark: true, paused: paused, sky: Color(hex: paused ? 0x2c3239 : 0x091b3c), ink: .white, dim: Color(hex: paused ? 0xc3cad3 : 0xb7c8e2),
+                        sheet: Color(hex: paused ? 0x3d444d : 0x1b335b), sub: Color(hex: paused ? 0xc3cad3 : 0xa9bad6), soft: Color(hex: paused ? 0x525b66 : 0x2a4470),
                         quiet: .white.opacity(0.12), main: yellow, onMain: black)
         }
         return Look(paused: paused, sky: Color(hex: paused ? 0xbdc7ce : 0x8ac6e2), ink: ink, dim: Color(hex: 0x29435e), sheet: .white, sub: Color(hex: 0x5b6876),
@@ -46,9 +46,14 @@ private struct Onest: ViewModifier {
     init(_ size: CGFloat, _ weight: CGFloat, tracking: CGFloat, height: CGFloat?, style: Font.TextStyle) {
         _size = ScaledMetric(wrappedValue: size, relativeTo: style); self.weight = weight; self.tracking = tracking; self.height = height
     }
-    func body(content: Content) -> some View {
-        let font = UIFont(descriptor: UIFontDescriptor(fontAttributes: [.name: "Onest", UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [0x77676874: weight]]), size: size)
-        content.font(Font(font)).tracking(tracking * size).lineSpacing(height.map { $0 * size - font.lineHeight } ?? 0)
+    static func font(_ size: CGFloat, _ weight: CGFloat) -> UIFont {
+        UIFont(descriptor: UIFontDescriptor(fontAttributes: [.name: "Onest", UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [0x77676874: weight]]), size: size)
+    }
+    @ViewBuilder func body(content: Content) -> some View {
+        let font = Onest.font(size, weight)
+        let text = content.font(Font(font)).tracking(tracking * size)
+        // Before iOS 26 lines cannot come closer than the font says, only further apart.
+        if let height, #available(iOS 26, *) { text.lineHeight(.exact(points: height * size)) } else { text.lineSpacing(max(0, (height ?? 0) * size - font.lineHeight)) }
     }
 }
 
@@ -66,7 +71,21 @@ extension View {
 private struct Help: ViewModifier {
     @Environment(\.look) private var look
     func body(content: Content) -> some View {
-        content.onest(17, 450, height: 1.42).foregroundStyle(look.dim).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
+        content.onest(17, 450, height: 1.42).foregroundStyle(look.dim).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
+    }
+}
+
+/// Text with **bold** words. A variable font has no bold of its own that SwiftUI could find.
+struct Rich: View {
+    let text: String
+    @ScaledMetric private var size: CGFloat
+    init(_ text: String, size: CGFloat = 17) { self.text = text; _size = ScaledMetric(wrappedValue: size, relativeTo: .body) }
+    var body: some View {
+        var words = (try? AttributedString(markdown: text)) ?? AttributedString(text)
+        for run in words.runs where run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true {
+            words[run.range].font = Font(Onest.font(size, 650)); words[run.range].inlinePresentationIntent = nil
+        }
+        return Text(words)
     }
 }
 
@@ -104,23 +123,46 @@ extension ButtonStyle where Self == Capsuled {
 /// Where the capsule is. The pictures are renders of one tube: see design/README.md.
 enum Tube: String {
     case empty, on, top, out, paused, gate, many, `in`, peek, alarm
+    /// On its way: the motion frames, once or again and again.
+    case moving, busy
+
     func image(dark: Bool) -> UIImage? {
-        let dark = dark && self != .alarm
-        return UIImage(named: (dark ? (self == .on ? "night" : "night-\(rawValue)") : rawValue) + ".jpg")
+        let night = dark && self != .alarm, name = self == .moving || self == .busy ? "on" : rawValue
+        return UIImage(named: "pictures/" + (night ? (name == "on" ? "night" : name + "-night") : name) + ".jpg")
     }
+
+    static let time = 0.7
+    @MainActor static func frames(dark: Bool) -> [UIImage] {
+        if let have = loaded[dark] { return have }
+        let all = (0..<24).compactMap { i in UIImage(named: String(format: "motion/%@-%02d.webp", dark ? "night" : "day", i)) }
+        loaded = [dark: all]
+        return all
+    }
+    @MainActor private static var loaded: [Bool: [UIImage]] = [:]
 }
 
 struct TubePicture: View {
     let tube: Tube
     @Environment(\.look) private var look
     @Environment(\.accessibilityReduceMotion) private var calm
+    @State private var since = Date()
     var body: some View {
         ZStack {
-            if let image = tube.image(dark: look.dark) {
-                Image(uiImage: image).resizable().scaledToFill()
-                    .id("\(tube.rawValue) \(look.dark)")
-                    .transition(calm ? .opacity : .asymmetric(insertion: .opacity.combined(with: .scale(scale: tube == .out ? 0.82 : 1, anchor: .init(x: 0.4, y: 0.6))), removal: .opacity))
+            Group {
+                if tube == .moving || tube == .busy, !calm {
+                    let frames = Tube.frames(dark: look.dark)
+                    TimelineView(.animation) { t in
+                        let pace = tube == .busy ? 1.3 : Tube.time, gone = max(0, t.date.timeIntervalSince(since)) / pace
+                        let x = tube == .busy ? gone.truncatingRemainder(dividingBy: 1) : min(1, gone), eased = 1 - pow(1 - x, 2)
+                        if !frames.isEmpty { Image(uiImage: frames[min(frames.count - 1, Int(eased * Double(frames.count)))]).resizable().scaledToFill() }
+                    }
+                    .onAppear { since = Date() }
+                } else if let image = tube.image(dark: look.dark) {
+                    Image(uiImage: image).resizable().scaledToFill()
+                }
             }
+            .id("\(tube.rawValue) \(look.dark)")
+            .transition(.opacity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
         .mask(LinearGradient(stops: [.init(color: .black, location: 0.78), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))

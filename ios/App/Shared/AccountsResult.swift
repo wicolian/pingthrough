@@ -4,29 +4,30 @@ import SwiftUI
 struct AccountsWords: View {
     let model: Import
     let server: String
+    var after: String?
 
     var body: some View {
         switch model.state {
         case .ready: EmptyView()
-        case .reading: Text("Reading the picture.").headline(); Text("On this phone. The picture is not sent.").help()
-        case .sending(let count): Text(count == 1 ? "Sending 1 account to \(server)." : "Sending \(count) accounts to \(server).").headline(); Text("Straight to your own server.").help()
-        case .done: Text(headline).headline().contentTransition(.opacity); if let help { Text(help).help() }
+        case .reading: Text("Reading your QR code.").headline(); Text("On this phone. The picture is not sent.").help()
+        case .sending(let count): Text(count == 1 ? "1 account is on its way." : "\(count) accounts are on their way.").headline(); Text("Straight to \(server), your own server.").help()
+        case .done: done
         case .stopped(let trouble): Text(words(trouble).0).headline(); Text(words(trouble).1).help()
         }
     }
 
-    private var headline: String {
-        if model.parts.missing > 0 { return "\(model.parts.read) of \(model.parts.expected) codes read." }
-        if model.here == 0 { return "Nothing was copied." }
-        return model.here == 1 ? "1 account is on \(server)." : "\(model.here) accounts are on \(server)."
-    }
-
-    private var help: String? {
+    /// The bold moment: how many accounts are in.
+    @ViewBuilder private var done: some View {
+        if model.here > 0 {
+            Text("\(model.here)").onest(132, 750, tracking: -0.06, height: 0.9, style: .largeTitle).monospacedDigit().contentTransition(.numericText()).lineLimit(1).dynamicTypeSize(.large)
+                .padding(.leading, -4).padding(.bottom, 2).accessibilityHidden(true)
+            Text(model.parts.missing > 0 ? (model.here == 1 ? "account so far." : "accounts so far.") : (model.here == 1 ? "account is in." : "accounts are in.")).headline(30)
+                .accessibilityLabel("\(model.here) " + (model.parts.missing > 0 ? "so far" : "accounts are in"))
+        } else { Text("Nothing was copied.").headline() }
         if model.parts.missing > 0 {
-            return "Your export has \(model.parts.missing == 1 ? "one more QR code" : "\(model.parts.missing) more QR codes"). In your authenticator app, tap Next and take a screenshot of \(model.parts.missing == 1 ? "it" : "each")."
-        }
-        if model.missed > 0 { return model.missed == 1 ? "One picture had no QR code that this phone could read." : "\(model.missed) pictures had no QR code that this phone could read." }
-        return nil
+            Text("Read \(model.parts.read) of \(model.parts.expected) codes. \(model.parts.missing == 1 ? "One more screenshot is" : "\(model.parts.missing) more screenshots are") missing: **\(model.parts.names)**. In your authenticator tap Next to see it.").help()
+        } else if let after { Rich(after).help() }
+        if model.missed > 0 { Text(model.missed == 1 ? "One picture had no QR code that this phone could read." : "\(model.missed) pictures had no QR code that this phone could read.").help() }
     }
 
     private func words(_ trouble: Import.Trouble) -> (String, String) {
@@ -46,10 +47,9 @@ struct AccountsList: View {
     let model: Import
     var body: some View {
         ForEach(model.accounts) { account in
-            let part = account.name.split(separator: ": ", maxSplits: 1).map(String.init)
+            let part = account.name.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
             let title = part.first ?? "No name", here = account.result == "added" || account.result == "already here"
-            Row(symbol: here ? String(title.prefix(1)).uppercased() : "lock", kind: here ? .yellow : .soft,
-                title: part.count == 2 ? "\(title), \(part[1])" : title, detail: words(account.result))
+            Row(icon: here ? .account(title) : .symbol("lock"), title: part.count == 2 ? "\(title), \(part[1])" : title, detail: words(account.result)).accessibilityElement(children: .combine)
         }
     }
 

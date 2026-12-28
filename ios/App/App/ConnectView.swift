@@ -23,7 +23,7 @@ struct ConnectView: View {
     var body: some View {
         Page(tube: .empty) {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Your codes, on your server.").headline()
+                Text("Your codes,\non your server.").headline()
                 Text(pasting ? "Copy the link that your server shows, and put it here." : "Run this there, then point your camera at the QR code it shows.").help()
                 Group { if pasting { field } else { command } }.padding(.top, 20)
                 if pasting {
@@ -82,7 +82,7 @@ struct ConfirmView: View {
         Page(tube: .on) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(model.link == nil || model.link == link ? "Is \(link.name) your server?" : "Change from \(model.name) to \(link.name)?").headline()
-                Text(trouble ?? "This phone will send your sign-in codes to **\(link.host)**. Connect only if it is your own server and you opened this link yourself.").help()
+                Rich((trouble ?? "This phone will send your sign-in codes to **\(link.host)**. Connect only if it is your own server and you opened this link yourself.")).help()
                 Button(busy ? "Connecting" : trouble == nil ? "Connect" : "Try again") {
                     busy = true; trouble = nil
                     Task { do { try await model.connect(link) } catch { trouble = words(error) }; busy = false }
@@ -106,7 +106,7 @@ struct ConfirmView: View {
 struct ArrivedView: View {
     let model: Model
     let code: String
-    @State private var tube = Tube.top
+    @State private var tube = Tube.moving
     @State private var shown = false
     @Environment(\.look) private var look
     @Environment(\.accessibilityReduceMotion) private var calm
@@ -118,14 +118,13 @@ struct ArrivedView: View {
                     .padding(.bottom, 10).offset(y: shown || calm ? 0 : 24).opacity(shown ? 1 : 0)
                     .accessibilityLabel("Test code \(code.map(String.init).joined(separator: " "))")
                 Text("It got through.").headline(30)
-                Text("**\(model.name)** has this test code. Real ones go the same way.").help()
+                Rich("**\(model.name)** has this test code. Real ones go the same way.").help()
                 Button(model.pages.contains(.texts) ? "Next" : "Done") { model.arrived = nil }.buttonStyle(.main).padding(.top, 24)
             }.words()
         }
         .overlay(alignment: .topLeading) { if model.pages.contains(.texts) { Marks(done: 3) } }
         .background(look.sky.ignoresSafeArea())
-        .animation(.easeOut(duration: 0.45), value: tube)
         .sensoryFeedback(.success, trigger: shown)
-        .task { try? await Task.sleep(for: .milliseconds(calm ? 50 : 420)); withAnimation(.easeOut(duration: 0.5)) { tube = .out; shown = true } }
+        .task { try? await Task.sleep(for: .seconds(calm ? 0.05 : Tube.time)); withAnimation(.easeOut(duration: 0.35)) { tube = .out; shown = true } }
     }
 }

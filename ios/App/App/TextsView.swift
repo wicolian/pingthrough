@@ -8,7 +8,7 @@ struct TextsView: View {
         Page(tube: .top) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 13) {
-                    Tile(symbol: "message.fill", kind: .message)
+                    Tile(icon: .symbol("bubble.left")).environment(\.look, .of(dark: false))
                     VStack(alignment: .leading, spacing: 2) {
                         Text("GitHub").onest(16.5, 600, tracking: -0.01)
                         Text("482 913 is your sign-in code.").onest(14.5, 450).foregroundStyle(Color(hex: 0x5b6876))
@@ -16,7 +16,7 @@ struct TextsView: View {
                     Text("now").onest(14, 450).foregroundStyle(Color(hex: 0x5b6876))
                 }
                 .foregroundStyle(Color(hex: 0x0b1a2b)).padding(.horizontal, 16).padding(.vertical, 14).background(.white, in: .rect(cornerRadius: 24, style: .continuous))
-                .shadow(color: Color(hex: 0x123355).opacity(0.3), radius: 17, y: 16).padding(.bottom, 26).accessibilityHidden(true)
+                .compositingGroup().shadow(color: Color(hex: 0x123355).opacity(0.3), radius: 17, y: 16).padding(.bottom, 26).accessibilityHidden(true)
                 Text("Let new texts through.").headline()
                 Text("iPhone lets no app read your texts. Apple’s Shortcuts app can hand each new one over, also when the phone is locked.").help()
                 Button("Show me how") { model.pages.append(.steps) }.buttonStyle(.main).padding(.top, 24)
@@ -53,10 +53,10 @@ struct StepsView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     ForEach(Array(steps.enumerated()), id: \.offset) { number, step in
                         HStack(alignment: .top, spacing: 14) {
-                            Tile(symbol: "\(number + 1)", kind: .yellow)
+                            Tile(icon: .letter("\(number + 1)"))
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(step.0).onest(18, 650, tracking: -0.01)
-                                Text(.init(step.1)).onest(16, 450, height: 1.42).foregroundStyle(look.sub).fixedSize(horizontal: false, vertical: true)
+                                Rich(step.1, size: 16).onest(16, 450, height: 1.42).foregroundStyle(look.sub).fixedSize(horizontal: false, vertical: true)
                             }.padding(.top, 2)
                         }.accessibilityElement(children: .combine)
                     }

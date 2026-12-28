@@ -15,93 +15,53 @@
 			isa = PBXBuildFile;
 			fileRef = 5C47949940DEE18959BBF011 /* Onest.ttf */;
 		};
-		3232B0B13594045196BCEEEA /* pictures/empty.jpg in App */ = {
+		390C8AF041AED56344B33230 /* pictures in App */ = {
 			isa = PBXBuildFile;
-			fileRef = 5813C22217BAB4E294CB0929 /* empty.jpg */;
+			fileRef = 362B5C756211DAD6869B8B6E /* pictures */;
 		};
-		4B2D3E73CC6EFCF0577573CF /* pictures/empty.jpg in Share */ = {
+		BFD4B70009454DEEB0DCF5C6 /* pictures in Share */ = {
 			isa = PBXBuildFile;
-			fileRef = 5813C22217BAB4E294CB0929 /* empty.jpg */;
+			fileRef = 362B5C756211DAD6869B8B6E /* pictures */;
 		};
-		D886A24522F0AC3FBA2345D9 /* pictures/on.jpg in App */ = {
+		B62AE950E045D7220062F730 /* motion in App */ = {
 			isa = PBXBuildFile;
-			fileRef = 9343F32F4184FDB7A5C8228E /* on.jpg */;
+			fileRef = D5B0C285099FE6E1F1553BD0 /* motion */;
 		};
-		342BB04CA819029D2934E47E /* pictures/on.jpg in Share */ = {
+		D58F8FA962F8A57BC4077E55 /* motion in Share */ = {
 			isa = PBXBuildFile;
-			fileRef = 9343F32F4184FDB7A5C8228E /* on.jpg */;
+			fileRef = D5B0C285099FE6E1F1553BD0 /* motion */;
 		};
-		9DF5DB786B5787EBE17F9CE2 /* pictures/top.jpg in App */ = {
+		835018C0C50942B32AE0A36C /* logos/claude.png in App */ = {
 			isa = PBXBuildFile;
-			fileRef = BC1E74F76CF266F47CC181D5 /* top.jpg */;
+			fileRef = DE8F9F82EC74B373A1961E56 /* claude.png */;
 		};
-		AD3567B8569F829D9ADF4E4C /* pictures/top.jpg in Share */ = {
+		11F46E235A039E1D556ADBA0 /* logos/claude.png in Share */ = {
 			isa = PBXBuildFile;
-			fileRef = BC1E74F76CF266F47CC181D5 /* top.jpg */;
+			fileRef = DE8F9F82EC74B373A1961E56 /* claude.png */;
 		};
-		F5A35563F42B8EDCE00B944A /* pictures/out.jpg in App */ = {
+		B595E98488616CF5BD152DD7 /* logos/github.png in App */ = {
 			isa = PBXBuildFile;
-			fileRef = C2194D285704AC5E0BCA53C5 /* out.jpg */;
+			fileRef = 904D22E0BFFFF1939A200ED7 /* github.png */;
 		};
-		931A0E9A8C41B52889C6648E /* pictures/out.jpg in Share */ = {
+		215F880A0F671EA88B844571 /* logos/github.png in Share */ = {
 			isa = PBXBuildFile;
-			fileRef = C2194D285704AC5E0BCA53C5 /* out.jpg */;
+			fileRef = 904D22E0BFFFF1939A200ED7 /* github.png */;
 		};
-		9B28FB16AA9620235D8C5741 /* pictures/paused.jpg in App */ = {
+		7292CB70F69D4D33EC64CCDF /* logos/gmail.png in App */ = {
 			isa = PBXBuildFile;
-			fileRef = AFDAA051BB1D31B0EEDDB4D2 /* paused.jpg */;
+			fileRef = 365AD619427D3455671118AE /* gmail.png */;
 		};
-		FF686E79E116C2C9BEB1AEB8 /* pictures/paused.jpg in Share */ = {
+		52F8A64F6095A53EA3752569 /* logos/gmail.png in Share */ = {
 			isa = PBXBuildFile;
-			fileRef = AFDAA051BB1D31B0EEDDB4D2 /* paused.jpg */;
+			fileRef = 365AD619427D3455671118AE /* gmail.png */;
 		};
-		5801F80E7309917FA40E8ACE /* pictures/night.jpg in App */ = {
+		E85A06720180A7A6073E941B /* logos/google-authenticator.png in App */ = {
 			isa = PBXBuildFile;
-			fileRef = 7560F8751A9EEDF40C2D3CB4 /* night.jpg */;
+			fileRef = 87FBA9A6D7C4BCBA9080FE35 /* google-authenticator.png */;
 		};
-		C9782E11207C33CC487F868F /* pictures/night.jpg in Share */ = {
+		48D989D90B737D329E6ACC9E /* logos/google-authenticator.png in Share */ = {
 			isa = PBXBuildFile;
-			fileRef = 7560F8751A9EEDF40C2D3CB4 /* night.jpg */;
-		};
-		7C662C8FE10CF3E7512D239E /* pictures/gate.jpg in App */ = {
-			isa = PBXBuildFile;
-			fileRef = B9FDC243335FFA3F7A2992BD /* gate.jpg */;
-		};
-		016A0B9A2C83F71FD65F8455 /* pictures/gate.jpg in Share */ = {
-			isa = PBXBuildFile;
-			fileRef = B9FDC243335FFA3F7A2992BD /* gate.jpg */;
-		};
-		E78E6417146D2B5B5B61E398 /* pictures/many.jpg in App */ = {
-			isa = PBXBuildFile;
-			fileRef = 23902DB98BC5AA60368FD712 /* many.jpg */;
-		};
-		4E27FAAB4594A4C6C68025A4 /* pictures/many.jpg in Share */ = {
-			isa = PBXBuildFile;
-			fileRef = 23902DB98BC5AA60368FD712 /* many.jpg */;
-		};
-		0C32E7457EE2E5784702235A /* pictures/in.jpg in App */ = {
-			isa = PBXBuildFile;
-			fileRef = 23EF0476CC47238122F6857B /* in.jpg */;
-		};
-		56C101738CD79877092CC19B /* pictures/in.jpg in Share */ = {
-			isa = PBXBuildFile;
-			fileRef = 23EF0476CC47238122F6857B /* in.jpg */;
-		};
-		04C7E9839CD7286AC1207A66 /* pictures/peek.jpg in App */ = {
-			isa = PBXBuildFile;
-			fileRef = 5735AF824E648254AD596C9B /* peek.jpg */;
-		};
-		AC69C29D744F5361C2D3631C /* pictures/peek.jpg in Share */ = {
-			isa = PBXBuildFile;
-			fileRef = 5735AF824E648254AD596C9B /* peek.jpg */;
-		};
-		A1E33F2B189FAB8FCF971F75 /* pictures/alarm.jpg in App */ = {
-			isa = PBXBuildFile;
-			fileRef = 939E6ACF47926CC8B943377E /* alarm.jpg */;
-		};
-		76EF979CFB6041DD249C87F3 /* pictures/alarm.jpg in Share */ = {
-			isa = PBXBuildFile;
-			fileRef = 939E6ACF47926CC8B943377E /* alarm.jpg */;
+			fileRef = 87FBA9A6D7C4BCBA9080FE35 /* google-authenticator.png */;
 		};
 		5DAFC06EBAADB2617F3D35E6 /* embed file */ = {
 			isa = PBXBuildFile;
@@ -149,81 +109,46 @@
 			path = "../../design/Onest.ttf";
 			sourceTree = SOURCE_ROOT;
 		};
-		5813C22217BAB4E294CB0929 /* file pictures/empty.jpg */ = {
+		362B5C756211DAD6869B8B6E /* file pictures */ = {
 			isa = PBXFileReference;
-			lastKnownFileType = image.jpeg;
-			name = "empty.jpg";
-			path = "../../design/pictures/empty.jpg";
+			lastKnownFileType = folder;
+			name = "pictures";
+			path = "../../design/pictures";
 			sourceTree = SOURCE_ROOT;
 		};
-		9343F32F4184FDB7A5C8228E /* file pictures/on.jpg */ = {
+		D5B0C285099FE6E1F1553BD0 /* file motion */ = {
 			isa = PBXFileReference;
-			lastKnownFileType = image.jpeg;
-			name = "on.jpg";
-			path = "../../design/pictures/on.jpg";
+			lastKnownFileType = folder;
+			name = "motion";
+			path = "../../design/motion";
 			sourceTree = SOURCE_ROOT;
 		};
-		BC1E74F76CF266F47CC181D5 /* file pictures/top.jpg */ = {
+		DE8F9F82EC74B373A1961E56 /* file logos/claude.png */ = {
 			isa = PBXFileReference;
-			lastKnownFileType = image.jpeg;
-			name = "top.jpg";
-			path = "../../design/pictures/top.jpg";
+			lastKnownFileType = image.png;
+			name = "claude.png";
+			path = "../../design/logos/claude.png";
 			sourceTree = SOURCE_ROOT;
 		};
-		C2194D285704AC5E0BCA53C5 /* file pictures/out.jpg */ = {
+		904D22E0BFFFF1939A200ED7 /* file logos/github.png */ = {
 			isa = PBXFileReference;
-			lastKnownFileType = image.jpeg;
-			name = "out.jpg";
-			path = "../../design/pictures/out.jpg";
+			lastKnownFileType = image.png;
+			name = "github.png";
+			path = "../../design/logos/github.png";
 			sourceTree = SOURCE_ROOT;
 		};
-		AFDAA051BB1D31B0EEDDB4D2 /* file pictures/paused.jpg */ = {
+		365AD619427D3455671118AE /* file logos/gmail.png */ = {
 			isa = PBXFileReference;
-			lastKnownFileType = image.jpeg;
-			name = "paused.jpg";
-			path = "../../design/pictures/paused.jpg";
+			lastKnownFileType = image.png;
+			name = "gmail.png";
+			path = "../../design/logos/gmail.png";
 			sourceTree = SOURCE_ROOT;
 		};
-		7560F8751A9EEDF40C2D3CB4 /* file pictures/night.jpg */ = {
+		87FBA9A6D7C4BCBA9080FE35 /* file logos/google-authenticator.png */ = {
 			isa = PBXFileReference;
-			lastKnownFileType = image.jpeg;
-			name = "night.jpg";
-			path = "../../design/pictures/night.jpg";
-			sourceTree = SOURCE_ROOT;
-		};
-		B9FDC243335FFA3F7A2992BD /* file pictures/gate.jpg */ = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.jpeg;
-			name = "gate.jpg";
-			path = "../../design/pictures/gate.jpg";
-			sourceTree = SOURCE_ROOT;
-		};
-		23902DB98BC5AA60368FD712 /* file pictures/many.jpg */ = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.jpeg;
-			name = "many.jpg";
-			path = "../../design/pictures/many.jpg";
-			sourceTree = SOURCE_ROOT;
-		};
-		23EF0476CC47238122F6857B /* file pictures/in.jpg */ = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.jpeg;
-			name = "in.jpg";
-			path = "../../design/pictures/in.jpg";
-			sourceTree = SOURCE_ROOT;
-		};
-		5735AF824E648254AD596C9B /* file pictures/peek.jpg */ = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.jpeg;
-			name = "peek.jpg";
-			path = "../../design/pictures/peek.jpg";
-			sourceTree = SOURCE_ROOT;
-		};
-		939E6ACF47926CC8B943377E /* file pictures/alarm.jpg */ = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.jpeg;
-			name = "alarm.jpg";
-			path = "../../design/pictures/alarm.jpg";
+			lastKnownFileType = image.png;
+			name = "google-authenticator.png";
+			path = "../../design/logos/google-authenticator.png";
 			sourceTree = SOURCE_ROOT;
 		};
 		B43B734FA817BD6AE81742C4 /* cfg Pingthrough.xcconfig */ = {
@@ -348,17 +273,12 @@
 			isa = PBXGroup;
 			children = (
 				5C47949940DEE18959BBF011 /* file Onest.ttf */,
-				5813C22217BAB4E294CB0929 /* file pictures/empty.jpg */,
-				9343F32F4184FDB7A5C8228E /* file pictures/on.jpg */,
-				BC1E74F76CF266F47CC181D5 /* file pictures/top.jpg */,
-				C2194D285704AC5E0BCA53C5 /* file pictures/out.jpg */,
-				AFDAA051BB1D31B0EEDDB4D2 /* file pictures/paused.jpg */,
-				7560F8751A9EEDF40C2D3CB4 /* file pictures/night.jpg */,
-				B9FDC243335FFA3F7A2992BD /* file pictures/gate.jpg */,
-				23902DB98BC5AA60368FD712 /* file pictures/many.jpg */,
-				23EF0476CC47238122F6857B /* file pictures/in.jpg */,
-				5735AF824E648254AD596C9B /* file pictures/peek.jpg */,
-				939E6ACF47926CC8B943377E /* file pictures/alarm.jpg */,
+				362B5C756211DAD6869B8B6E /* file pictures */,
+				D5B0C285099FE6E1F1553BD0 /* file motion */,
+				DE8F9F82EC74B373A1961E56 /* file logos/claude.png */,
+				904D22E0BFFFF1939A200ED7 /* file logos/github.png */,
+				365AD619427D3455671118AE /* file logos/gmail.png */,
+				87FBA9A6D7C4BCBA9080FE35 /* file logos/google-authenticator.png */,
 			);
 			name = Design;
 			sourceTree = "<group>";
@@ -490,17 +410,12 @@
 			buildActionMask = 2147483647;
 			files = (
 				E8A8C0BDB58F94DD8B522652 /* Onest.ttf in App */,
-				3232B0B13594045196BCEEEA /* pictures/empty.jpg in App */,
-				D886A24522F0AC3FBA2345D9 /* pictures/on.jpg in App */,
-				9DF5DB786B5787EBE17F9CE2 /* pictures/top.jpg in App */,
-				F5A35563F42B8EDCE00B944A /* pictures/out.jpg in App */,
-				9B28FB16AA9620235D8C5741 /* pictures/paused.jpg in App */,
-				5801F80E7309917FA40E8ACE /* pictures/night.jpg in App */,
-				7C662C8FE10CF3E7512D239E /* pictures/gate.jpg in App */,
-				E78E6417146D2B5B5B61E398 /* pictures/many.jpg in App */,
-				0C32E7457EE2E5784702235A /* pictures/in.jpg in App */,
-				04C7E9839CD7286AC1207A66 /* pictures/peek.jpg in App */,
-				A1E33F2B189FAB8FCF971F75 /* pictures/alarm.jpg in App */,
+				390C8AF041AED56344B33230 /* pictures in App */,
+				B62AE950E045D7220062F730 /* motion in App */,
+				835018C0C50942B32AE0A36C /* logos/claude.png in App */,
+				B595E98488616CF5BD152DD7 /* logos/github.png in App */,
+				7292CB70F69D4D33EC64CCDF /* logos/gmail.png in App */,
+				E85A06720180A7A6073E941B /* logos/google-authenticator.png in App */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -509,17 +424,12 @@
 			buildActionMask = 2147483647;
 			files = (
 				6AB1F48DC13BFEC6249C27BD /* Onest.ttf in Share */,
-				4B2D3E73CC6EFCF0577573CF /* pictures/empty.jpg in Share */,
-				342BB04CA819029D2934E47E /* pictures/on.jpg in Share */,
-				AD3567B8569F829D9ADF4E4C /* pictures/top.jpg in Share */,
-				931A0E9A8C41B52889C6648E /* pictures/out.jpg in Share */,
-				FF686E79E116C2C9BEB1AEB8 /* pictures/paused.jpg in Share */,
-				C9782E11207C33CC487F868F /* pictures/night.jpg in Share */,
-				016A0B9A2C83F71FD65F8455 /* pictures/gate.jpg in Share */,
-				4E27FAAB4594A4C6C68025A4 /* pictures/many.jpg in Share */,
-				56C101738CD79877092CC19B /* pictures/in.jpg in Share */,
-				AC69C29D744F5361C2D3631C /* pictures/peek.jpg in Share */,
-				76EF979CFB6041DD249C87F3 /* pictures/alarm.jpg in Share */,
+				BFD4B70009454DEEB0DCF5C6 /* pictures in Share */,
+				D58F8FA962F8A57BC4077E55 /* motion in Share */,
+				11F46E235A039E1D556ADBA0 /* logos/claude.png in Share */,
+				215F880A0F671EA88B844571 /* logos/github.png in Share */,
+				52F8A64F6095A53EA3752569 /* logos/gmail.png in Share */,
+				48D989D90B737D329E6ACC9E /* logos/google-authenticator.png in Share */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

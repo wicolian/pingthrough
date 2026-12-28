@@ -26,16 +26,15 @@ private struct ShareScreen: View {
     let close: () -> Void
     private var tube: Tube {
         switch model.state {
-        case .done: model.here > 0 ? .out : .empty
+        case .done: model.here > 0 ? .in : .empty
         case .stopped: .empty
-        default: .top
+        default: .busy
         }
     }
     var body: some View {
-        Page(tube: tube, top: 0.36, lift: 40) {
+        Page(tube: tube, top: 0.3, lift: 96) {
             VStack(alignment: .leading, spacing: 0) {
-                AccountsWords(model: model, server: Phone.link?.name ?? "your server")
-                if model.state == .done, model.parts.missing == 0, model.here > 0 { Text("Now delete the screenshot: it holds the keys to these accounts.").help() }
+                AccountsWords(model: model, server: Phone.link?.name ?? "your server", after: model.here > 0 ? "Your agents can get these codes now. The screenshot holds your keys, so delete it." : nil)
             }.words()
             if model.state == .done { Sheet { AccountsList(model: model) }.padding(.top, 14).fixedSize(horizontal: false, vertical: true) }
         }

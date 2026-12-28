@@ -28,7 +28,7 @@ struct CardView: View {
     private var tall: Bool { tube == .gate }
 
     var body: some View {
-        Page(tube: tube, top: text.0.count + text.1.count > 160 ? 0.2 : 0.36, tall: tall) {
+        Page(tube: tube, top: text.0.count + text.1.count > 160 ? 0.2 : 0.36, lift: card.choices.isEmpty ? 0 : 50, tall: tall) {
             VStack(alignment: .leading, spacing: 0) {
                 words
                 if let trouble = card.trouble { Label(trouble, systemImage: "exclamationmark.triangle.fill").onest(16, 600, height: 1.35).padding(.top, 14) }
@@ -71,11 +71,11 @@ struct CardView: View {
     @ViewBuilder private var words: some View {
         switch card.state {
         case .sent(let answer):
-            Text(said(answer)).headline(42); Text("**\(card.from)** has your answer.").help(); recall
+            Text(said(answer)).headline(42); Rich("**\(card.from)** has your answer.").help(); recall
         case .over(let why):
             Text(why.contains("was the answer") ? "Already answered." : why.contains("Someone") ? "It is taken." : "Time is up.").headline(42); Text(why).help(); recall
         case .taken:
-            Text("You have it.").headline(42); Text("It stopped ringing. **\(card.from)** knows that you took it.").help(); recall
+            Text("You have it.").headline(42); Rich("It stopped ringing. **\(card.from)** knows that you took it.").help(); recall
         case .asking, .sending:
             TimelineView(.periodic(from: .now, by: 0.5)) { t in
                 let left = max(0, card.until.timeIntervalSince(t.date))
