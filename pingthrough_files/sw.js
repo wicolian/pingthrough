@@ -3,7 +3,9 @@
 const store = () => caches.open("pingthrough"), text = async key => (await (await store()).match(key))?.text()
 const within = seconds => ({ cache: "no-store", signal: AbortSignal.timeout(seconds * 1000) })
 
-addEventListener("install", () => skipWaiting())
+// What the page needs to look right when the server cannot be reached.
+const LOOK = ["look.css", "look.js", "onest.woff2", "paused.webp", "paused-night.webp", "empty.webp", "empty-night.webp"].map(f => `/look/${f}`)
+addEventListener("install", e => { skipWaiting(); e.waitUntil(store().then(c => c.addAll(LOOK)).catch(() => {})) })
 addEventListener("activate", e => e.waitUntil(clients.claim()))
 
 let turn = Promise.resolve()                    // two pushes at once must not show the same question twice
@@ -34,7 +36,16 @@ addEventListener("notificationclick", e => {
 })
 
 // Keep the last page, so that it can say what is wrong when the server cannot be reached.
-addEventListener("fetch", e => { if (e.request.mode === "navigate") e.respondWith(page(e.request)) })
+addEventListener("fetch", e => {
+  if (e.request.mode === "navigate") e.respondWith(page(e.request))
+  else if (LOOK.includes(new URL(e.request.url).pathname)) e.respondWith(look(e.request))
+})
+async function look(request) {
+  try {
+    const r = await fetch(request); if (r.ok) await (await store()).put(new URL(request.url).pathname, r.clone())
+    return r
+  } catch { return await (await store()).match(new URL(request.url).pathname) || Response.error() }
+}
 async function page(request) {
   try {
     const r = await fetch(request.url, within(6))

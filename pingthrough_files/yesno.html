@@ -3,77 +3,73 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)">
-<meta name="theme-color" content="#131519" media="(prefers-color-scheme:dark)">
+<meta name="theme-color" content="#a6d9ee" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#203e74" media="(prefers-color-scheme:dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Pingthrough">
 <title>Pingthrough</title>
 <link rel="icon" href="/y/icon-180.png">
 <link rel="apple-touch-icon" href="/y/icon-180.png">
+<link rel="preload" href="/look/onest.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/look/look.css">
 <link rel="manifest" href="app.webmanifest" id="manifest">
 <script>
 // An installed Chrome app sends the manifest's start address to Google, and it holds the secret link. Only iOS needs a manifest.
 if (!/Apple/.test(navigator.vendor)) document.getElementById("manifest").remove()
 </script>
 <style>
-:root{color-scheme:light dark;--bg:#fff;--ink:#16181d;--soft:#5b6270;--line:#dfe2e8;--panel:#f1f2f5;--go:#0b57d0;--on-go:#fff;--on-ink:#fff;--bad:#a82a1e;--ease:cubic-bezier(.22,1,.36,1)}
-@media(prefers-color-scheme:dark){:root{--bg:#131519;--ink:#eceef2;--soft:#a3aab8;--line:#2c313a;--panel:#1f232a;--go:#8ab4ff;--on-go:#0b1a33;--on-ink:#131519;--bad:#ff9b8f}}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,sans-serif;-webkit-text-size-adjust:100%}
-body{position:fixed;inset:0;height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
-h1,h2,p,ol{margin:0}p{text-wrap:pretty}.soft{color:var(--soft)}strong{font-weight:600}
-main,footer{width:100%;max-width:34rem;margin:0 auto;padding:0 24px}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{position:fixed;inset:0;height:100dvh;min-height:0;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+main,footer{width:100%;min-height:0;margin:0;padding:0 24px}
+main{flex:1;overflow-y:auto;overscroll-behavior:contain;outline:0;justify-content:flex-start}
 main.more{-webkit-mask-image:linear-gradient(#000 calc(100% - 40px),transparent);mask-image:linear-gradient(#000 calc(100% - 40px),transparent)}
-main{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;outline:0}
-h1{font-weight:600;letter-spacing:-.025em;line-height:1.14;text-wrap:pretty;overflow-wrap:anywhere;outline:0}
-#ask{margin-top:auto;padding:24px 0 22px}#ask h1{margin-top:8px}
-#ask h1.small{line-height:1.32;letter-spacing:-.012em;font-weight:500}#end{display:block}#ask.over h1{color:var(--soft)}
-#home{padding:max(9vh,32px) 0 24px}#home h1{font-size:38px;margin-bottom:10px}
-#recent{list-style:none;padding:0;margin-top:36px}#recent li{padding:14px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}#recent small{display:block;font-size:15px;color:var(--soft)}
-#recent small strong{color:var(--ink)}
-.steps{list-style:none;padding:0;margin-top:32px;counter-reset:s}.steps li{counter-increment:s;display:flex;gap:16px;padding:10px 0}.steps li::before{content:counter(s);flex:none;width:1ch;font-weight:600;color:var(--go);font-variant-numeric:tabular-nums}
-.note{margin-top:28px}.note strong{display:block}
-footer{flex:none;padding-bottom:max(20px,env(safe-area-inset-bottom))}
-#line{transform-origin:left;height:3px;border-radius:2px;background:var(--line);overflow:hidden}#line i{display:block;height:100%;border-radius:2px;background:var(--ink);transform-origin:left}
-#status{min-height:52px;padding:13px 0;font-size:15px;line-height:26px;color:var(--soft);display:flex;justify-content:space-between;gap:16px;font-variant-numeric:tabular-nums}
-#status.bad{color:var(--bad)}#status.wrap{line-height:1.4}#time{flex:none}
-#keys{display:flex;gap:12px}#keys.tall{flex-direction:column;gap:8px}
-button{flex:1 1 0;min-width:0;min-height:76px;border:0;border-radius:20px;padding:0 20px;font:600 24px/1.2 system-ui,-apple-system,sans-serif;letter-spacing:-.01em;background:var(--ink);color:var(--on-ink);cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none;overflow:hidden;
-transition:flex-grow .42s var(--ease),opacity .28s,transform .18s var(--ease),padding .42s var(--ease),margin .42s var(--ease)}
-button.yes,button.go{background:var(--go);color:var(--on-go)}
-button.go,button.ok{min-height:60px;font-size:19px;border-radius:16px}button.ok{background:var(--panel);color:var(--ink)}
-.tall button{flex:none;min-height:60px;padding:12px 20px;font-size:19px;text-align:left;border-radius:16px;overflow-wrap:anywhere;background:var(--panel);color:var(--ink)}
-.tall button.none{min-height:44px;padding:8px 20px;background:none;color:var(--soft);font-size:17px;font-weight:400}
-button:active{transform:scale(.97)}button:focus-visible{outline:3px solid var(--go);outline-offset:3px}
-button:disabled{opacity:.32;cursor:default;transform:none}
-.sent button{flex-grow:0;padding:0;opacity:0;margin-left:-12px}.sent button:first-child{margin:0 -12px 0 0}.sent button.mine{flex-grow:1;padding:0 20px;opacity:1;margin:0}
-.tall.sent button{flex:none;padding:12px 20px;margin:0;opacity:.18}.tall.sent button.mine{opacity:1;background:var(--go);color:var(--on-go)}
-[hidden]{display:none!important}
-@media(max-height:600px){button{min-height:60px}#status{min-height:44px;padding:9px 0}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#pic{height:min(136vw,66svh)}
+#ask{margin-top:auto;padding:20px 0 14px}#ask h1.small{line-height:1.3;letter-spacing:-.012em;font-weight:550}#end{display:block}
+#who{display:flex;align-items:center;gap:10px;margin:0 0 12px;font-weight:600;font-size:16px;line-height:1.3;color:var(--ink);overflow-wrap:anywhere}
+#who i{flex:none;width:32px;height:32px;border-radius:10px;overflow:hidden;display:grid;place-items:center;background:var(--quiet)}#who i img{width:32px}#who i svg{width:19px}
+#time{flex:none;margin-left:auto;padding-left:12px;color:var(--dim);font-weight:500;font-size:15px;font-variant-numeric:tabular-nums}
+#was{margin:12px 0 0}
+#home{flex:1 0 auto;display:flex;flex-direction:column;justify-content:flex-end;padding-top:min(82vw,40svh)}#home h1{font-size:34px}#home .btn{margin-top:20px}
+#home .sheet{margin:24px -24px 0;padding-bottom:calc(18px + env(safe-area-inset-bottom))}#home.bare{padding-bottom:calc(28px + env(safe-area-inset-bottom))}#home #status{min-height:0;padding:10px 4px 0}#home #status:not(:has(span:not(:empty))){display:none}
+.note{margin-top:20px;padding:16px 18px;border-radius:20px;background:var(--quiet);font-size:16px;color:var(--ink)}.note strong{display:block}
+footer{flex:none;position:relative;padding-bottom:max(24px,env(safe-area-inset-bottom))}footer:not(:has(#keys)){display:none}
+#line{height:4px;border-radius:2px;background:var(--quiet);overflow:hidden;transform-origin:left}#line i{display:block;height:100%;border-radius:2px;background:var(--ink);transform-origin:left}
+#status{min-height:50px;padding:13px 0;font-size:15px;line-height:1.5;color:var(--dim)}#status.bad{color:var(--ink);font-weight:600}
+#keys{display:flex;gap:10px}#keys.tall{flex-direction:column;gap:8px}
+#keys button{flex:1 1 0;min-width:0;min-height:68px;margin:0;font-size:20px;overflow:hidden;transition:flex-grow .42s var(--ease),opacity .28s,transform .18s var(--ease),padding .42s var(--ease),margin .42s var(--ease)}
+#keys.tall button{flex:none;min-height:60px;padding:12px 22px;font-size:18px;justify-items:start;text-align:left;overflow-wrap:anywhere}
+#keys.tall .none{min-height:46px;padding:8px 22px;background:none;color:var(--ink);font-weight:500;font-size:16px;justify-items:center;text-align:center}
+#keys button:disabled{opacity:.36}#keys.gone{opacity:0;transition:opacity .3s .5s}
+#recent b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}#recent .all b{display:block}
+#keys.sent button{flex-grow:0;padding:0;opacity:0;margin-left:-10px}#keys.sent button:first-child{margin:0 -10px 0 0}#keys.sent button.mine{flex-grow:1;padding:0 20px;opacity:1;margin:0}
+#keys.tall.sent button{flex:none;padding:12px 22px;margin:0;opacity:.18}#keys.tall.sent button.mine{opacity:1;background:var(--btn);color:var(--on)}
+@media(max-height:600px){#keys button{min-height:58px}#status{min-height:42px;padding:9px 0}}
+@media(min-width:820px){#pic{height:100%}
+main,footer{width:min(46vw,540px);margin-left:max(5vw,calc(50vw - 620px));padding-left:0;padding-right:0}footer{padding-bottom:13vh}#home{justify-content:center;padding:48px 0}#home h1{font-size:54px}#home .sheet{flex:none;margin:28px 0 0;padding-bottom:10px}#keys .btn,#home .btn{max-width:none}#keys{max-width:460px}}
 </style>
+<div id="pic" data-name="empty" aria-hidden="true"><picture><source media="(prefers-color-scheme:dark)" srcset="/look/empty-night.webp"><img src="/look/empty.webp" alt=""></picture></div>
 <main id="main">
-  <section id="ask" hidden><p class="soft" id="who"></p><h1 id="text" dir="auto" tabindex="-1"></h1><i id="end"></i></section>
+  <section id="ask" hidden><div id="who"></div><h1 id="text" dir="auto" tabindex="-1"></h1><p id="was" dir="auto" hidden></p><i id="end"></i></section>
   <section id="home">
-    <h1 id="title" tabindex="-1">One moment</h1><p class="soft" id="lead">Looking for your server.</p>
-    <ol class="steps" id="install" hidden>
+    <h1 id="title" tabindex="-1">One moment.</h1><p id="lead">Looking for your server.</p>
+    <p class="note" id="note" hidden><strong></strong><span></span></p>
+    <div id="slot"><div id="keys"></div><div id="status"><span id="say" role="status"></span></div></div>
+    <ol class="sheet steps" id="install" hidden>
       <li><span>In Safari tap <strong>Share</strong>. If you do not see it, tap <strong>•••</strong> first.</span></li>
       <li><span>Choose <strong>Add to Home Screen</strong>, leave <strong>Open as Web App</strong> on, and tap <strong>Add</strong>.</span></li>
       <li><span>Open <strong>Pingthrough</strong> from the Home Screen and turn on notifications there.</span></li></ol>
-    <p class="note soft" id="note" hidden><strong></strong><span></span></p>
-    <ol id="recent" aria-label="Recent"></ol>
+    <ol class="sheet" id="recent" aria-label="Recent" hidden></ol>
   </section>
 </main>
-<footer>
+<footer id="foot">
   <div id="line" hidden><i></i></div>
-  <div id="status"><span id="say" role="status"></span><span id="time"></span></div>
-  <div id="keys"></div>
 </footer>
+<script src="/look/look.js"></script>
 <script>
-const $ = id => document.getElementById(id), token = location.pathname.split("/")[2], server = `/p/${token}/`
+const token = location.pathname.split("/")[2], server = `/p/${token}/`
 const apple = /Apple/.test(navigator.vendor) && navigator.maxTouchPoints > 0, installed = navigator.standalone || matchMedia("(display-mode:standalone)").matches
-const calm = matchMedia("(prefers-reduced-motion:reduce)").matches, READY = 1000
+const READY = 1000
 const call = (what, body) => fetch(server + what, { cache: "no-store", signal: AbortSignal.timeout(8000), ...body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } })
 const clock = ago => new Date(Date.now() - ago * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
 const move = (e, from, ms = 420) => calm || e.animate([from, {}], { duration: ms, easing: "cubic-bezier(.22,1,.36,1)", fill: "backwards" })
@@ -96,25 +92,34 @@ function next() {
 
 function open(what, kind) {
   item = what; item.time = clock(item.seconds_ago); state = kind; message = ""; seenEnd = false; readyAt = performance.now() + READY; early = false
-  $("home").hidden = true; $("ask").hidden = false; $("ask").className = ""; $("line").hidden = false
-  $("who").textContent = kind === "ask" ? `${item.from} asks` : `${item.from} says, ${item.time}`; $("text").textContent = item.text
+  $("home").hidden = true; $("ask").hidden = false; $("ask").className = ""; $("line").hidden = kind !== "ask"
+  $("foot").append($("status"), $("keys")); $("was").hidden = true; show(kind === "ask" ? "gate" : "on"); ready()
+  const name = document.createElement("span"), time = document.createElement("span"); time.id = "time"; time.textContent = kind === "ask" ? "" : item.time
+  name.textContent = kind === "ask" ? `${item.from} asks` : `${item.from} says`; $("who").replaceChildren(logo(item.from), name, time); $("text").textContent = item.text
   const id = item.id, key = (label, kind, press) => {
-    const b = document.createElement("button"); b.textContent = label; b.className = kind; b.disabled = true; b.setAttribute("aria-describedby", "text")
+    const b = document.createElement("button"); b.textContent = label; b.className = "btn " + kind; b.disabled = true; b.setAttribute("aria-describedby", "text")
     // A press that began before the question could be read is not an answer to it.
     b.onclick = () => { if (performance.now() >= readyAt && !early && item?.id === id) press(b) }; return b }
   $("keys").className = item.choices?.length ? "tall" : ""
-  $("keys").replaceChildren(...kind === "notice" ? [key("OK", "ok", dismiss)]
-    : item.choices.length ? [...item.choices.map(c => key(c, "", b => send(b, { id, answer: "choice", choice: c }))), key("None of these", "none", b => send(b, { id, answer: "no" }))]
-    : [key("No", "no", b => send(b, { id, answer: "no" })), key("Yes", "yes", b => send(b, { id, answer: "yes" }))])
+  $("keys").replaceChildren(...kind === "notice" ? [key("OK", "", dismiss)]
+    : item.choices.length ? [...item.choices.map(c => key(c, "quiet", b => send(b, { id, answer: "choice", choice: c }))), key("None of these", "none", b => send(b, { id, answer: "no" }))]
+    : [key("No", "no quiet", b => send(b, { id, answer: "no" })), key("Yes", "yes", b => send(b, { id, answer: "yes" }))])
   fit(); draw(); $("main").scrollTop = 0; $("text").focus({ preventScroll: true })
   move($("ask"), { opacity: 0, transform: "translateY(28px)" }, 620); move($("line"), { transform: "scaleX(0)" }, 900)
   setTimeout(draw, READY + 20)
 }
 
-function fit() {        // the question is as large as the screen lets it be, and small text scrolls
-  const main = $("main"), h = $("text"); h.style.overflowWrap = "normal"
-  for (const size of [64, 56, 50, 44, 38, 33, 28, 24, 21]) { if (size > h.clientWidth / 6) continue; h.style.fontSize = size + "px"; h.className = size < 30 ? "small" : ""; if (main.scrollHeight <= main.clientHeight && h.scrollWidth <= h.clientWidth) break }
-  h.style.overflowWrap = ""
+function fit() {        // the words are as large as the screen lets them be, first with room for the picture, then without, and very long text scrolls
+  const main = $("main"), h = $("text"), wide = innerWidth >= 820; h.style.overflowWrap = "normal"
+  fitting: for (const room of wide ? [0] : [.42, .2, 0]) for (const size of wide ? [64, 56, 48, 42, 36, 30, 26, 22] : [42, 38, 34, 30, 27, 24, 21]) {
+    if (size > h.clientWidth / 6 || room === .42 && size < 30) continue
+    h.style.fontSize = size + "px"; h.className = size < 28 ? "small" : ""
+    if ($("ask").offsetHeight <= main.clientHeight * (1 - room) && h.scrollWidth <= h.clientWidth) break fitting }
+  h.style.overflowWrap = ""; clear()
+}
+
+function tell(title) {               // what became of the question, with the question under it
+  $("text").textContent = title; $("was").textContent = item.text; $("was").hidden = false; $("time")?.remove(); $("who").lastChild.textContent = item.from; fit(); $("main").scrollTop = 0; $("text").focus({ preventScroll: true })
 }
 
 async function send(b, body) {
@@ -122,14 +127,16 @@ async function send(b, body) {
   let ok = null
   try { ok = (await call("answer", body)).ok } catch {}
   if (item?.id !== body.id) return
-  if (ok) { over.add(body.id); state = "sent"; draw(); const mine = item.id; setTimeout(() => state === "sent" && item?.id === mine && !waiting().length && leave(), 1500) }
+  if (ok) {
+    over.add(body.id); state = "sent"; run("out"); tell(`${item.from} has your ${body.answer === "choice" ? "choice" : body.answer}.`); $("line").hidden = true; if (!waiting().length) $("keys").classList.add("gone"); draw(); const mine = item.id
+    setTimeout(() => state === "sent" && item?.id === mine && !waiting().length && leave(), 2400) }
   else { state = "ask"; $("keys").classList.remove("sent"); b.classList.remove("mine"); if (ok === null) message = "No reply from your server. Your answer may not have arrived."; draw() }
   poll()
 }
 
-function end(why) { over.add(item.id); state = "over"; message = why; $("ask").className = "over"; $("main").className = ""; again() }
+function end(why, answered) { over.add(item.id); state = "over"; message = ""; show(answered ? "out" : "paused"); tell(why); $("line").hidden = true; $("main").className = ""; again() }
 function again() {
-  const b = document.createElement("button"); b.className = "ok"; b.textContent = waiting().length ? "Next question" : "OK"; b.onclick = leave
+  const b = document.createElement("button"); b.className = "btn"; b.textContent = waiting().length ? "Next question" : "OK"; b.onclick = leave
   $("keys").className = ""; $("keys").replaceChildren(b); draw() }
 function dismiss() { read = [item.id, ...now.recent.filter(r => !r.answer).map(r => r.id)].slice(0, 40); localStorage.setItem("read", JSON.stringify(read)); leave() }
 async function leave() {
@@ -139,39 +146,42 @@ async function leave() {
 }
 
 function home() {
-  item = null; state = "home"; $("main").className = ""; $("ask").hidden = $("line").hidden = true; $("home").hidden = false; $("keys").className = ""; $("keys").replaceChildren(); message = ""; draw()
+  item = null; state = "home"; $("main").className = ""; $("ask").hidden = $("line").hidden = true; $("home").hidden = false; $("keys").className = ""; $("keys").replaceChildren(); $("slot").append($("keys"), $("status")); message = ""; draw()
   move($("home"), { opacity: 0, transform: "translateY(16px)" })
 }
 
 // ---- what the screen says now
 
 function draw() {
-  const say = (text, bad = false, time = "") => {      // only a real change, so that VoiceOver reads it once
+  const say = (text, bad = false) => {      // only a real change, so that VoiceOver reads it once
     if ($("say").textContent !== text) $("say").textContent = text
-    $("time").textContent = time; $("status").className = (bad ? "bad " : "") + (text.length > 44 ? "wrap" : "") }
+    $("status").className = bad ? "bad" : "" }
   if (state === "ask" || state === "notice") {
     const ready = performance.now() >= readyAt; seenEnd ||= $("end").getBoundingClientRect().bottom <= $("main").getBoundingClientRect().bottom + 24
     $("main").classList.toggle("more", !seenEnd)
     for (const b of $("keys").children) b.disabled = !ready || !seenEnd && !/no/.test(b.className)       // No is never the harder one
-    const t = state === "ask" ? Math.max(0, left()) : 0, time = state === "ask" ? `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")} left` : ""
+    const t = state === "ask" ? Math.max(0, left()) : 0, time = state === "ask" ? `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")} left` : item.time
+    $("time").textContent = time
     $("line").firstChild.style.transform = `scaleX(${state === "ask" ? Math.min(1, t / item.wait) : 0})`
     if (state === "ask" && !t) return end("Time is up. Nothing was approved.")
     const more = waiting().length - (state === "ask")
     say(message || (lost ? "Cannot reach your server" : ready && !seenEnd ? "Scroll to read all of it" : more > 0 ? `${more} ${state === "ask" ? "more" : more > 1 ? "questions" : "question"} waiting`
-      : state === "ask" ? `Asked at ${item.time}` : ""), message || lost, message ? "" : time)
+      : state === "ask" ? `Asked at ${item.time}. No answer means no.` : ""), message || lost)
   } else if (state === "sending") say("Sending…")
-  else if (state === "sent") { $("line").firstChild.style.transform = "none"; say(`${item.from} has your answer`); if (waiting().length && $("keys").classList.contains("sent")) setTimeout(() => state === "sent" && $("keys").classList.contains("sent") && again(), 900) }
-  else if (state === "over") { say(message); $("keys").firstChild.textContent = waiting().length ? "Next question" : "OK" }
+  else if (state === "sent") { say(""); if (waiting().length && $("keys").classList.contains("sent")) setTimeout(() => state === "sent" && $("keys").classList.contains("sent") && again(), 900) }
+  else if (state === "over") { say(""); $("keys").firstChild.textContent = waiting().length ? "Next question" : "OK" }
   else if (state === "home") {
-    $("title").textContent = gone ? "This link was removed" : lost ? "Cannot reach your server" : "Nothing needs you"
+    $("title").textContent = gone ? "This link was removed." : lost ? "Cannot reach your server." : now.device ? "Nothing needs you." : "One moment."
+    if (gone || lost || now.device) show(gone || lost ? "paused" : "empty")
     $("lead").textContent = gone ? "Run pingthrough add on your server for a new one, and open it on this phone." : lost ? "If you use Tailscale, check that it is on. This page keeps trying."
-      : "When an agent has a question, it comes here."
+      : now.device ? "When an agent has a question, it comes here." : "Looking for your server."
     const list = gone + JSON.stringify(now.recent.map(r => r.id))
     if ($("recent").dataset.list !== list) $("recent").dataset.list = list, $("recent").replaceChildren(...gone ? [] : now.recent.map(r => {
-      const li = document.createElement("li"), p = document.createElement("p"), small = document.createElement("small"), what = document.createElement("strong")
-      p.dir = "auto"; p.textContent = r.text
-      what.textContent = !r.answer ? r.from : { yes: "Yes", no: "No", choice: r.choice }[r.answer] || "Not answered"
-      small.append(what, `${!r.answer ? "" : r.by ? ` to ${r.from}` : `, ${r.from}`}${r.by && r.by !== now.device ? ` from ${r.by}` : ""}, ${clock(r.seconds_ago)}`); li.append(p, small); return li }))
+      const li = document.createElement("li"), div = document.createElement("div"), what = document.createElement("b"), small = document.createElement("small"), time = document.createElement("time")
+      li.className = "row"; li.onclick = () => li.classList.toggle("all"); what.dir = "auto"; what.textContent = r.text; time.textContent = clock(r.seconds_ago)
+      const said = { yes: "Yes", no: "No", choice: r.choice }[r.answer] || "Not answered"
+      small.textContent = (!r.answer ? `From ${r.from}` : r.by ? `${said} to ${r.from}` : `${said}, ${r.from}`) + (r.by && r.by !== now.device ? ` from ${r.by}` : "")
+      div.append(what, small); li.append(logo(r.from), div, time); return li }))
     setup(say)
   }
 }
@@ -183,12 +193,12 @@ function setup(say) {
     denied: ["Notifications are blocked", apple ? "Open Settings, then Notifications, then Pingthrough, and allow them." : "Open this site’s settings in your browser and allow notifications."],
     none: ["This browser cannot show notifications", apple ? "It needs iOS 16.4 or later. Questions still show while this page is open." : "Questions still show while this page is open."],
     nokey: ["Your server cannot send notifications", "It needs the openssl command. Questions still show while this page is open."] }[need]
-  $("install").hidden = need !== "install"; $("note").hidden = !words
+  $("install").hidden = need !== "install"; $("note").hidden = !words; $("recent").hidden = need === "install" || !$("recent").firstChild; $("home").classList.toggle("bare", $("install").hidden && $("recent").hidden)
   if (words) { $("note").children[0].textContent = words[0]; $("note").children[1].textContent = words[1] }
-  if (need === "install") $("title").textContent = "Put this on your Home Screen", $("lead").textContent = "Then your agents can reach you when this phone is locked."
-  if (need === "ask" && !$("keys").firstChild) { const b = document.createElement("button"); b.className = "go"; b.textContent = "Turn on notifications"; b.onclick = () => subscribe(b); $("keys").replaceChildren(b) }
+  if (need === "install") $("title").textContent = "Put this on your Home Screen.", $("lead").textContent = "Then your agents can reach you when this phone is locked."
+  if (need === "ask" && !$("keys").firstChild) { const b = document.createElement("button"); b.className = "btn"; b.textContent = "Turn on notifications"; b.onclick = () => subscribe(b); $("keys").replaceChildren(b) }
   if (need !== "ask") $("keys").replaceChildren()
-  say(message || (need === "ask" ? "So this phone can call you when it is locked" : need === "on" ? "Notifications are on" : ""), message && message !== "Turning on…")
+  say(message || (need === "ask" ? "So this phone can call you when it is locked." : need === "on" ? "Notifications are on." : ""), message && message !== "Turning on…")
 }
 
 const bytes = key => Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0))
@@ -229,7 +239,7 @@ async function poll() {
   else if (state === "ask" && !lost) {
     const q = now.questions.find(q => q.id === item.id), r = now.recent.find(r => r.id === item.id)
     if (q) { item.until = performance.now() / 1000 + q.seconds_left; if (message) message = "Your answer did not arrive. Tap again." }
-    else end(r?.by ? `Already answered${r.by === now.device ? "" : ` on ${r.by}`}: ${r.choice || { yes: "Yes", no: "No" }[r.answer]}` : "This question has ended. Nothing was approved.")
+    else end(r?.by ? `Already answered${r.by === now.device ? "" : ` on ${r.by}`}: ${r.choice || { yes: "Yes", no: "No" }[r.answer]}` : "This question has ended. Nothing was approved.", r?.by)
   }
   if (now.device && stale && !gone && !lost) { stale = false; push = await look().catch(() => "ask") }
   draw(); if (!document.hidden && mine === round) timer = setTimeout(poll, 2000)

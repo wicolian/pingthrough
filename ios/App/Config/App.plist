@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleURLTypes</key>
+	<array><dict>
+		<key>CFBundleURLName</key><string>Setup link</string>
+		<key>CFBundleURLSchemes</key><array><string>pingthrough</string></array>
+	</dict></array>
+	<key>UIAppFonts</key><array><string>Onest.ttf</string></array>
+	<key>UILaunchScreen</key><dict><key>UIColorName</key><string>Sky</string></dict>
+	<!-- Only for a test server on the same Mac. The release build refuses every http link itself: see Link.swift. -->
+	<key>NSAppTransportSecurity</key><dict><key>NSExceptionDomains</key><dict><key>localhost</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/><key>NSIncludesSubdomains</key><true/></dict></dict></dict>
+	<key>LSApplicationQueriesSchemes</key><array><string>shortcuts</string></array>
+	<key>ITSAppUsesNonExemptEncryption</key><false/>
+</dict>
+</plist>

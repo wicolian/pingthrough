@@ -1,13 +1,17 @@
 """Runs the real server as a separate process and talks to it the way a phone and an agent do.
 
     python3 tests/test_pingthrough.py
+    uv run --no-project --with zxing-cpp --with pillow python tests/test_pingthrough.py      # with the tests that read pictures
 """
-import base64, hashlib, json, os, socket, subprocess, sys, tempfile, threading, time, unittest, urllib.error, urllib.request
+import base64, hashlib, json, os, pty, re, socket, subprocess, sys, tempfile, threading, time, unittest, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent.parent / "pingthrough.py"
 sys.path.insert(0, str(SCRIPT.parent))
 import pingthrough as pt
+try: import zxingcpp; from PIL import Image
+except ImportError: zxingcpp = None
+reads_pictures = unittest.skipUnless(zxingcpp, "needs zxing-cpp and pillow")
 
 CODES = {  # message: the code a person would read in it
     "G-482913 is your Google verification code.": "482913",
@@ -35,6 +39,20 @@ PRIVATE = [
 
 # A Google Authenticator export with one account, from the public documentation of github.com/dim13/otpauth
 EXPORT = "otpauth-migration://offline?data=CjEKCkhlbGxvId6tvu8SGEV4YW1wbGU6YWxpY2VAZ29vZ2xlLmNvbRoHRXhhbXBsZTAC"
+
+
+def export(part, size, *accounts):
+    """One code of a Google Authenticator export, with made-up accounts."""
+    block = lambda number, value: bytes([number << 3 | 2, len(value)]) + value
+    data = b"".join(block(1, block(1, hashlib.sha1(name.encode()).digest()[:10]) + block(2, name.encode()) + bytes([4 << 3, 1, 5 << 3, 1, 6 << 3, 2])) for name in accounts)
+    return "otpauth-migration://offline?data=" + urllib.parse.quote(base64.b64encode(data + bytes([2 << 3, 1, 3 << 3, size, 4 << 3, part - 1, 5 << 3, 77])), "")
+
+
+def picture(path, *texts):
+    """A screenshot with these QR codes under each other."""
+    page = Image.new("RGB", (900, 900 * len(texts) or 900), "white")
+    for i, text in enumerate(texts): page.paste(Image.fromarray(zxingcpp.create_barcode(text, zxingcpp.BarcodeFormat.QRCode).to_image(scale=6)), (40, 40 + 900 * i))
+    path.parent.mkdir(exist_ok=True); page.save(path); return path
 
 
 class Server(unittest.TestCase):
@@ -129,6 +147,87 @@ class Server(unittest.TestCase):
         for bad in ({"uris": ["https://example.com"]}, {"uris": EXPORT}, {"uris": [EXPORT] * 51}, {}): self.assertEqual(self.http(path, bad)[0], 400)
         self.assertEqual(self.http("/p/not-a-phone/accounts", {"uris": [EXPORT]})[0], 403)
         self.assertRegex(self.run_cli("auth", "alice").stdout, r"^\d{6}\b")
+
+    # ---- authenticator accounts from the terminal
+
+    def in_terminal(self, *args, typed=""):
+        """What a person sees who runs this in a terminal and types an answer."""
+        ours, theirs = pty.openpty(); env = {k: v for k, v in self.env.items() if k != "COLUMNS"}
+        command = subprocess.Popen([sys.executable, SCRIPT, *map(str, args)], env=env, stdin=theirs, stdout=theirs, stderr=theirs); os.close(theirs)
+        os.write(ours, typed.encode() + b"\n"); seen = b""
+        while True:
+            try: more = os.read(ours, 4096)
+            except OSError: break                                                                     # the command has ended
+            if not more: break
+            seen += more
+        os.close(ours); command.wait(timeout=20); return seen.decode().replace("\r\n", "\n")
+
+    def names(self): return [a for a in self.run_cli("accounts").stdout.splitlines() if not a.startswith("No accounts")]
+
+    def test_otpauth_text_comes_in_on_stdin_and_never_as_an_argument(self):
+        secret = "GEZDGNBVGY3TQOJQ"; uri = f"otpauth://totp/AWS:me?secret={secret}&issuer=AWS"
+        refused = self.run_cli("accounts", "add", uri)
+        self.assertEqual((refused.returncode, self.names()), (1, [])); self.assertNotIn(secret, refused.stdout + refused.stderr)
+        added = self.run_cli("accounts", "add", "-", input=f"{export(2, 3, 'Figma:me', 'Zerodha:me')}\n{uri}\notpauth://totp/Broken:me?secret=1\n")
+        self.assertEqual((added.returncode, self.names()), (0, ["AWS: me", "Figma:me"]))
+        for said in ("Read 2 of 4 codes. 2 accounts are in.", "money or identity: Zerodha:me", "code 1, code 3"): self.assertIn(said, added.stdout)
+        self.assertNotIn(secret, added.stdout + added.stderr)
+        self.assertEqual(self.run_cli("accounts", "add", "-", input="https://example.com\n").returncode, 1)
+
+    def test_without_the_picture_reader_nothing_happens_but_help(self):
+        Path(self.home.name, "zxingcpp.py").write_text("raise ImportError"); shot = Path(self.home.name, "shot.png"); shot.write_bytes(b"x")
+        self.env["PYTHONPATH"] = self.home.name; help = self.run_cli("accounts", "add", str(shot))
+        self.assertEqual((help.returncode, help.stdout, shot.exists()), (1, "", True)); self.assertIn("pillow" if sys.prefix != sys.base_prefix else "pingthrough[pictures]", help.stderr)
+
+    @reads_pictures
+    def test_dropped_pictures_are_found_however_the_terminal_writes_them(self):
+        folder = Path(self.home.name, "my shots"); self.env["HOME"] = self.home.name
+        ways = [lambda p: [str(p)], lambda p: [f"'{p}'"], lambda p: [str(p).replace(" ", "\\ ")], lambda p: [f"~/my shots/{p.name}"], lambda p: [str(folder / f"{p.stem[:-1]}*.png")],
+                lambda p: [str(p.parent)], lambda p: [p.as_uri()]]
+        for i, way in enumerate(ways):
+            with self.subTest(i):
+                shot = picture(folder.with_name("a folder") / "x.PNG" if i == 5 else folder / f"shot {i}.png", export(1, 1, f"Site{i}:me"))
+                self.assertEqual(self.run_cli("accounts", "add", *way(shot)).returncode, 0); self.assertIn(f"Site{i}:me", self.names())
+        both = [picture(folder / f"both {i}.png", export(1, 1, f"Drop{i}:me")) for i in (1, 2)]          # dropped on the question, not on the command
+        self.in_terminal("accounts", "add", typed=f"'{both[0]}' {str(both[1]).replace(' ', chr(92) + ' ')} \nno")
+        self.assertLessEqual({"Drop1:me", "Drop2:me"}, set(self.names()))
+
+    @reads_pictures
+    def test_only_pictures_that_were_read_are_deleted_and_only_after_a_typed_yes(self):
+        folder = Path(self.home.name, "shots")
+        two = picture(folder / "two.png", export(1, 3, "Figma:me", "Zerodha:me"), export(2, 3, "Linear:me")); other = picture(folder / "other.png", "https://example.com")
+        held = picture(folder / "held.png", "otpauth://totp/Zerodha:you?secret=MZXW6YTB"); text = folder / "notes.png"; text.write_text("not a picture"); beside = picture(folder / "beside.png", export(3, 3, "Later:me"))
+        args = ("accounts", "add", two, other, held, text)
+        piped = self.run_cli(*map(str, args), input="yes\n"); self.assertIn("Read 3 of 4 codes. 2 accounts are in.", piped.stdout); self.assertIn("missing: code 3", piped.stdout)
+        for no in ("", "y", "no"): self.assertIn("Kept.", self.in_terminal(*args, typed=no))
+        self.assertTrue(all(p.exists() for p in (two, other, held, text, beside)))
+        self.assertIn("1 picture deleted", self.in_terminal(*args, typed="yes"))
+        self.assertEqual([p.exists() for p in (two, other, held, text, beside)], [False, True, True, True, True])      # the held-back key may be nowhere else
+        self.assertEqual(self.names(), ["Figma:me", "Linear:me"])
+
+    @reads_pictures
+    def test_a_camera_can_read_the_link_from_the_terminal(self):
+        seen = self.in_terminal("accounts", "add"); link = re.search(r"https://phone.test/accounts#[\w-]{43}", seen)[0]
+        rows = re.findall(r"\x1b\[38;5;16;48;5;231m([ ▄▀█]+)\x1b\[0m", seen); screen = Image.new("L", (len(rows[0]), 2 * len(rows)), 255)
+        for y, row in enumerate(rows):
+            for x, c in enumerate(row): screen.putpixel((x, 2 * y), 0 if c in "▀█" else 255); screen.putpixel((x, 2 * y + 1), 0 if c in "▄█" else 255)
+        self.assertEqual([b.text for b in zxingcpp.read_barcodes(screen.resize((screen.width * 8, screen.height * 8)))], [link])
+
+    def test_pages_get_everything_from_this_server_and_nothing_else_is_served(self):
+        def get(path):
+            try:
+                with urllib.request.urlopen(self.address + path, timeout=10) as r: return r.status, r.headers, r.read()
+            except urllib.error.HTTPError as e: return e.code, e.headers, b""
+        wanted = {"/jsQR.js", "/y/sw.js", "/look/look.js", "/look/look.css"}
+        for page in ("/setup", "/accounts", f"/y/{self.token}/"):
+            status, headers, body = get(page); policy = headers["Content-Security-Policy"]; self.assertEqual(status, 200)
+            self.assertIn("default-src 'none'", policy); self.assertNotRegex(policy, r"https?:|\*|data:|blob:|unsafe-eval")
+            wanted |= set(re.findall(r"""["'`](/(?:look|y)/[\w-]+\.\w+)""", body.decode()))
+        for name in re.findall(r"show\(.*?\)|data-pic=\"\w+\"", "".join(get(p)[2].decode() for p in ("/setup", "/accounts", f"/y/{self.token}/"))):
+            wanted |= {f"/look/{n}{night}.webp" for n in re.findall(r"\"(\w+)\"", name) if n not in ("ask", "bad") for night in ("", "-night")}
+        self.assertGreater(len(wanted), 20)
+        for path in wanted: self.assertEqual(get(path)[0], 200, path)
+        for path in ("/look/../config.json", "/look/%2e%2e/config.json", "/look/..", "/look/", "/look/../../pingthrough.py"): self.assertEqual(get(path)[0], 404, path)
 
     def test_an_mcp_client_can_wait_for_a_code(self):
         self.phone("771206 is your GitHub code")
