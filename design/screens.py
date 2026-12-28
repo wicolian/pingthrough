@@ -5,9 +5,11 @@ img=lambda n:"data:image/jpeg;base64,"+b(f"pictures/{n}.jpg")
 font=b("Onest.woff2")
 sig='<svg width="46" height="14" viewBox="0 0 46 14" fill="currentColor"><path d="M1 12 13 1v11z"/><path d="M9 7.2a8 8 0 0 0-8.6-.1" opacity="0"/><path d="M17 5.3a10 10 0 0 1 12 0L23 12.6z"/><rect x="35" y="1.6" width="7" height="11" rx="1.6"/></svg>'
 bar=f'<div class="bar"><span>9:41</span>{sig}</div>'
+# official app icons, unchanged: see logos/README.md
+logo=lambda n:f'<i class="logo"><img src="data:image/png;base64,{b("logos/"+n+".png")}"></i>'
 I=dict(
- msg='<i style="background:#2f7cf6"><svg viewBox="0 0 24 24"><path fill="#fff" d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-4.5 3.2V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg></i>',
- mail='<i style="background:#fff;box-shadow:inset 0 0 0 1px #0001"><svg viewBox="0 0 24 24"><path fill="#e34133" d="M4 6h16v12H4z"/><path d="m4 7 8 6 8-6" stroke="#fff" stroke-width="2.2" fill="none"/></svg></i>',
+ msg=logo('messages'),
+ mail=logo('gmail'),
  lock='<i style="background:var(--soft)"><svg viewBox="0 0 24 24" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg></i>',
  gear='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>',
  copy='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15H4V6a2 2 0 0 1 2-2h9v1"/></svg>')
