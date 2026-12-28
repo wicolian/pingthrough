@@ -31,7 +31,7 @@ HOME = Path(os.environ.get("PINGTHROUGH_HOME") or Path.home() / ".config/pingthr
 CONFIG = HOME / "config.json"
 RUN = Path(os.environ["XDG_RUNTIME_DIR"]) / "pingthrough" if os.environ.get("XDG_RUNTIME_DIR") else HOME / "run"
 if "PINGTHROUGH_HOME" in os.environ: RUN = HOME / "run"
-CODE_TTL, MESSAGE_TTL, MAX_MESSAGES, MAX_BODY = 300, 3600, 300, 64 * 1024
+CODE_TTL, MESSAGE_TTL, MAX_MESSAGES, MAX_BODY, MAX_URIS = 300, 3600, 300, 64 * 1024, 50
 FILES = Path(__file__).resolve().parent / "pingthrough_files"
 
 # ---------------------------------------------------------------- what is a code, what is private
@@ -380,15 +380,18 @@ class Handler(BaseHTTPRequestHandler):
         adding = not self.server.reads and self.path.startswith("/a/") and self.may_add_accounts(config)
         if not name and not adding: return self.answer(403, {"error": "unknown device"})
         part = self.path.split("?")[0].split("/")
-        if name and (part[1] != "p" or part[3:] not in ([], ["answer"], ["push"])): return self.answer(404, {"error": "not found"})
+        if name and (part[1] != "p" or part[3:] not in ([], ["answer"], ["push"], ["accounts"])): return self.answer(404, {"error": "not found"})
         try: size = int(self.headers.get("Content-Length") or 0)
         except ValueError: size = -1
         if not 0 <= size <= MAX_BODY:
             self.close_connection = True
             return self.answer(413, {"error": "too big"})
         raw = self.rfile.read(size).decode("utf-8", "replace")
-        if adding:
-            try: result = add_accounts([str(u) for u in json.loads(raw)["uris"]])
+        if adding or part[3:] == ["accounts"]:                 # a paired phone may put accounts in. It can never list them or get a code
+            try:
+                uris = json.loads(raw)["uris"]
+                if not isinstance(uris, list) or not 0 < len(uris) <= MAX_URIS: raise ValueError
+                result = add_accounts([str(u) for u in uris])
             except Exception: return self.answer(400, {"error": "not an authenticator QR code"})
             print(f"accounts: {sum(v == 'added' for v in result.values())} added", flush=True)
             return self.answer(200, {"accounts": result})
