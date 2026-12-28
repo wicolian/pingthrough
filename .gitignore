@@ -10,3 +10,4 @@ local.properties
 *.keystore
 *.apk
 .DS_Store
+ios/unsigned/

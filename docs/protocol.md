@@ -18,6 +18,7 @@ A phone sends one HTTPS request for each message. Anything that can send HTTP ca
     {"app": "Messages", "sender": "GitHub", "text": "771203 is your GitHub code"}
 
 All fields are strings. `text` is required. `app` is the app name, `sender` is the notification title or the phone number.
+Two more are optional: `app_id` (used when `app` is empty, as iOS leaves it for some apps) and `subtitle` (for example a group name).
 A body that is not JSON is read as plain `text`. The largest body is 64 KB.
 
 Answer, always JSON:
