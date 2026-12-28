@@ -66,6 +66,17 @@ The app reads the QR codes on the phone, sends the accounts to your server at on
 - Links that start with `otpauth://` or `otpauth-migration://` open in the app too.
 - The keys are kept in memory until your server has them, never in a file or a log.
 
+## What your agents say and ask
+
+If your server can send messages to phones, they come here too. An older server does not, and then the app shows only your codes.
+
+- **Messages** are in the list at home. Tap one to read all of it. Links open only after a tap, and only on public `https` addresses. A button in a message only tells your server that you tapped it.
+- **Questions** fill the screen, with the time that is left. Nothing is answered before you tap, and no answer means no. You cannot answer from the notification or the lock screen, because there you might not see the whole question.
+- **Alarms** are the only red screen. They ring until somebody taps **I have it**. **Quiet for an hour** stops the ringing on this phone only. An alarm also shows above the lock screen, with its text.
+- **Who may ring this phone?** is in the settings: **Always**, **Daytime** (not from 22:00 to 7:00) or **Silent**. Urgent messages ring at night too, unless you choose Silent.
+
+While you pause the app, no codes are sent, but messages and questions still come. Messages are kept in memory only.
+
 ## When Android hides a code
 
 From Android 15, the system can hide a code from apps that read notifications. They get "Sensitive notification content hidden" instead. pingthrough then says **Android hid a code**. Tap **Show me how** there, or read on.
@@ -105,7 +116,7 @@ Android 17 holds back every text message with a code for three hours from apps t
     cd android
     ./gradlew testDebugUnitTest assembleDebug
 
-Every push runs [the workflow](../.github/workflows/android.yml): unit tests for the filter and the code finder, then `e2e/e2e.py` on emulators with Android 14, 15, 16 and 17. That test installs the app the way a download is installed, taps through the permissions above, and sends real text messages and notifications to a small test server. It checks that codes arrive with the screen off and after a restart, and that bank messages never do. It also imports a made-up export from an authenticator app. One more job takes pictures of every screen by day, at night, with large text and on a small phone.
+Every push runs [the workflow](../.github/workflows/android.yml): unit tests for the filter and the code finder, then `e2e/e2e.py` on emulators with Android 14, 15, 16 and 17. That test installs the app the way a download is installed, taps through the permissions above, and sends real text messages and notifications to a small test server. It checks that codes arrive with the screen off and after a restart, and that bank messages never do. It also imports a made-up export from an authenticator app, and answers a question, takes an alarm and changes who may ring. One more job takes pictures of every screen by day, at night, with large text and on a small phone.
 
 The look is in [`design/`](../design/README.md). `pictures.py` copies its pictures into the app.
 

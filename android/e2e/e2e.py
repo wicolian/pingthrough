@@ -4,7 +4,7 @@
 A small server on this computer plays the person's server (see docs/protocol.md). The emulator reaches it at 10.0.2.2.
 Every check that something did NOT arrive is followed by a message that must arrive, so silence is never the proof.
 """
-import argparse, base64, http.server, json, os, random, re, shlex, subprocess, sys, threading, time, urllib.parse
+import argparse, base64, http.server, json, os, queue, random, re, shlex, subprocess, sys, threading, time, urllib.parse
 import xml.etree.ElementTree as ET
 
 PKG = "io.github.wicolian.pingthrough"
@@ -109,6 +109,7 @@ class Server(http.server.ThreadingHTTPServer):
         self.host = f"10.0.2.2:{self.server_port}"
         self.keep, self.away, self.checks, self.got = keep, False, 0, []
         self.uris, self.accounts = [], {}  # authenticator links that came, and name -> secret
+        self.hub, self.taps = None, []  # see Hub, and what the phone sent to it: (path, body)
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
     def count(self, part): return sum(part in m["text"] for _, m in self.got)
@@ -119,6 +120,36 @@ class Server(http.server.ThreadingHTTPServer):
         while time.time() - start < seconds:
             if self.count(part): return round(time.time() - start, 1)
             time.sleep(0.1)
+
+class Hub:
+    """What a server with messages for the phone knows, see docs/phone-api.md. Without one it answers 404, like an old server."""
+    def __init__(self): self.messages, self.questions, self.recent, self.streams, self.topics = [], [], [], [], {}
+    def publish(self, topic, message, **more):
+        m = {"id": f"m{random.randrange(10**9)}", "event": "message", "time": int(time.time()), "topic": topic, "message": message, "priority": 3, "read": False, **more}
+        self.messages = sorted(self.messages + [m], key=lambda m: m["time"]); self.topics.setdefault(topic, {"mute": False, "quiet": None}); self.send(m); return m
+    def send(self, m):
+        for stream in self.streams: stream.put(m)
+    def ask(self, text, who="Claude", choices=(), wait=240):
+        q = {"id": f"q{random.randrange(10**9)}", "text": text, "from": who, "choices": list(choices), "wait": wait, "end": time.time() + wait}
+        self.questions.append(q); return q
+    def tell(self, text, who, ago=0): self.recent.insert(0, {"id": f"n{random.randrange(10**9)}", "text": text, "from": who, "answer": None, "choice": None, "by": "", "at": time.time() - ago})
+    def get(self, what):
+        now = time.time()
+        if what == "now": return {"device": "test", "questions": [{**q, "seconds_left": q["end"] - now} for q in self.questions if q["end"] > now],
+                                  "recent": [{**r, "seconds_ago": now - r["at"]} for r in self.recent]}
+        if what == "feed": return {"messages": self.messages}
+        if what == "topics": return {"topics": [{"topic": k, **v} for k, v in self.topics.items()]}
+        if what == "glances": return {"glances": {}}
+    def post(self, what, d):
+        if what == "answer":
+            q = next((q for q in self.questions if q["id"] == d["id"]), None)
+            if not q: return 409
+            self.questions.remove(q); self.recent.insert(0, {**q, "answer": d["answer"], "choice": d.get("choice"), "by": "test", "at": time.time()})
+        if what == "topics": self.topics[d["topic"]] = {"mute": d["mute"], "quiet": d["quiet"]}
+        if what in ("read", "ack"):
+            for m in self.messages:
+                if m["id"] == d["id"]: m["read"] = True
+        return 200
 
 def fields(data):
     """The (number, value) pairs of a protobuf message."""
@@ -148,8 +179,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
     def do_GET(self):
         self.server.checks += 1
+        start = f"/p/{self.server.token}/"
+        if self.path.startswith(start):
+            what, hub = self.path[len(start):].split("?")[0], self.server.hub
+            if hub and what == "stream": return self.stream(hub)
+            found = hub and hub.get(what)
+            return self.answer(200, found) if found is not None else self.answer(404, {"error": "not found"})
         ok = self.path == f"/p/{self.server.token}"
         self.answer(200 if ok else 403, {"ok": True, "device": "test", "keep": self.server.keep} if ok else {"error": "unknown device"})
+    def stream(self, hub):
+        lines = queue.Queue(); hub.streams.append(lines)
+        self.send_response(200); self.send_header("Content-Type", "application/x-ndjson"); self.end_headers()
+        event = {"event": "open", "id": "o"}
+        try:
+            while True:
+                self.wfile.write(json.dumps(event).encode() + b"\n"); self.wfile.flush()
+                try: event = lines.get(timeout=5)
+                except queue.Empty: event = {"event": "keepalive", "id": "k"}
+        except OSError: hub.streams.remove(lines)
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if self.path == f"/p/{self.server.token}/accounts":
@@ -159,6 +206,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 result[name] = "already here" if name in self.server.accounts else "added"
                 self.server.accounts[name] = secret
             return self.answer(200, {"accounts": result})
+        start = f"/p/{self.server.token}/"
+        if self.server.hub and self.path.startswith(start):
+            self.server.taps.append((self.path[len(start):], body))
+            status = self.server.hub.post(self.path[len(start):], body)
+            return self.answer(status, {"ok": status == 200})
         if self.path != f"/p/{self.server.token}": return self.answer(403, {"error": "unknown device"})
         if self.server.away: return self.answer(503, {"error": "away"})
         self.server.got.append((time.time(), body))
@@ -454,6 +506,71 @@ def authenticator(server):
        + f" -n {PKG}/.ImportActivity"); time.sleep(3); shot("37-import-link")
     check("an otpauth link opens in the app and is sent", "Example Shop: sam" in server.accounts)
 
+def example_messages(hub, newest=120):
+    """What an ordinary day looks like."""
+    now = int(time.time())
+    hub.publish("front-door", "Someone rang", time=now - 5 * 3600)
+    hub.publish("nightly-backup", "Done, 41 GB", time=now - 3 * 3600)
+    hub.publish("claude", "Tests pass. The fix is live.", time=now - newest)
+    hub.publish("shop", "All pages answer again.", time=now - 26 * 3600)
+    hub.topics["shop"]["quiet"] = None
+    hub.topics["claude"]["quiet"] = hub.topics["front-door"]["quiet"] = ["22:00", "07:00"]
+    hub.topics["nightly-backup"]["mute"] = True
+
+def shows(pattern, seconds=30):
+    end = time.time() + seconds
+    while time.time() < end:
+        if find(pattern) is not None: return True
+        time.sleep(1)
+    return False
+
+def shade_has(text): return text in sh("dumpsys notification --noredact")
+
+def agents(server):
+    """Messages, a question and an alarm from the server, and who may ring."""
+    server.hub = None; open_app(); check("with an old server the home screen is as before", find("Codes are going to .*") is not None)
+    hub = server.hub = Hub(); example_messages(hub, 5)
+    # The phone asks an old server again only now and then, and when the person opens the app.
+    sh("input keyevent HOME"); time.sleep(1); open_app()
+    check("the home screen shows what agents say", shows("All quiet. Codes go to .*") and shows("Tests pass. The fix is live.")); shot("60-hub-home")
+    check("what was there before does not ring", not shade_has("Tests pass. The fix is live."))
+    sh("input keyevent HOME")
+    hub.publish("claude", "The build is ready.", actions=[{"id": "b1", "action": "http", "label": "Ship it", "url": "https://example.com/ship"}]); time.sleep(6)
+    check("a new message rings", shade_has("The build is ready."))
+    hub.publish("nightly-backup", "Backup is slow today."); time.sleep(6)
+    check("a silent sender does not", not shade_has("Backup is slow today."))
+    open_app(); tap("The build is ready.|Claude. The build is ready.*", 10); time.sleep(1); shot("61-hub-message")
+    tap("Ship it", 10); time.sleep(2)
+    check("a button in a message is only told to the server", any(p == "act" and d["action"] == "b1" for p, d in server.taps) and not any(p == "answer" for p, _ in server.taps))
+
+    sh("input keyevent HOME"); q = hub.ask("Pay 500 rupees to Airtel?"); time.sleep(8)
+    check("a question shows up as a notification", shade_has("Pay 500 rupees to Airtel?"))
+    open_app(); check("the app asks it", shows("Pay 500 rupees to Airtel?") and find("Claude asks") is not None); shot("62-hub-question")
+    check("nothing is answered before the tap", not any(p == "answer" for p, _ in server.taps))
+    tap("Yes", 5); time.sleep(3)
+    check("Yes goes to the server for this question", ("answer", {"id": q["id"], "answer": "yes"}) in server.taps); shot("63-hub-answered")
+    q = hub.ask("Which flight?", choices=("AI 540, 09:30", "6E 2134, 11:05")); check("a question can have choices", shows("Which flight\\?")); shot("64-hub-choices")
+    tap("6E 2134, 11:05", 5); time.sleep(3)
+    check("the choice goes to the server", ("answer", {"id": q["id"], "answer": "choice", "choice": "6E 2134, 11:05"}) in server.taps)
+
+    sh("input keyevent HOME"); sh("input keyevent SLEEP"); time.sleep(2)
+    m = hub.publish("shop", "Nobody can buy right now.", title="Your shop is down.", priority=5, receipt="r1"); time.sleep(8); shot("65-hub-alarm-locked")
+    check("an alarm turns the screen on", re.search(r"mWakefulness=(\w+)", sh("dumpsys power"))[1] == "Awake")
+    sh("input keyevent WAKEUP"); sh("wm dismiss-keyguard"); open_app()
+    check("the app shows the alarm", shows("Your shop is down.")); shot("66-hub-alarm")
+    tap("I have it", 5); time.sleep(3)
+    check("I have it goes to the server, and the alarm is over", ("ack", {"id": m["id"]}) in server.taps and find("All quiet. Codes go to .*") is not None)
+
+    sh("settings put global auto_time_zone 0"); sh("cmd alarm set-timezone Asia/Kolkata", check=False); time.sleep(2)
+    open_app(); tap("Settings", 5); tap("Choose", 8, scroll=True); time.sleep(2); shot("67-hub-ring")
+    check("the list shows who may ring", find("Who may ring this phone.") is not None and find("Nightly backup") is not None)
+    tap("Always: Shop", 5, scroll=True); time.sleep(1); shot("68-hub-ring-menu"); tap("Daytime", 5); time.sleep(3)
+    zone = sh("getprop persist.sys.timezone"); note(f"time zone: {zone}")
+    wanted = {"Asia/Kolkata": ["16:30", "01:30"]}.get(zone, ["22:00", "07:00"])
+    check("Daytime is sent as night in UTC", hub.topics["shop"] == {"mute": False, "quiet": wanted}, hub.topics["shop"])
+    open_app(); tap("Pause", 5); time.sleep(2); hub.ask("Still there?"); check("a question also comes while paused", shows("Still there\\?"))
+    tap("No", 5); time.sleep(2); check("then the app is still paused", shows("Paused. Nothing leaves this phone.")); tap("Turn on", 5)
+
 LINK_SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
 
 def restart(server):
@@ -502,6 +619,22 @@ def looks():
     day(); text_size("2.0"); tour("42-text200"); text_size("1.0")
     screen_size("720x1280", 320); tour("43-small"); screen_size()
     day()
+
+def hub_looks(server):
+    """Pictures only: what agents say and ask, by day, at night, with the largest text, and on a small phone."""
+    hub = server.hub = Hub(); example_messages(hub); sh("input keyevent HOME"); time.sleep(1)
+    def tour(name):
+        open_app(); time.sleep(3); shot(f"{name}-home")
+        sh(f"am start -W -n {PKG}/.MainActivity"); q = hub.ask("Pay \u20b9500 to Airtel?"); shows("Pay .500 to Airtel.", 20); time.sleep(1); shot(f"{name}-question"); hub.questions.remove(q)
+        q = hub.ask("Which flight to Chennai?", choices=("AI 540, 09:30", "6E 2134, 11:05", "Wait for a cheaper one")); shows("Which flight.*", 20); time.sleep(1); shot(f"{name}-choices"); hub.questions.remove(q); time.sleep(7)
+        hub.publish("shop", "Nobody can buy right now.", title="Your shop is down.", priority=5); shows("Your shop is down.", 20); time.sleep(1); shot(f"{name}-alarm")
+        tap("I have it", 5, scroll=True); time.sleep(3)
+        open_app(); tap("Claude. Tests pass.*", 5, scroll=True); time.sleep(1); shot(f"{name}-message")
+        open_app(); tap("Settings", 5, scroll=True); tap("Choose", 12, scroll=True); time.sleep(2); shot(f"{name}-ring")
+    tour("70-day")
+    night(); tour("71-night"); day()
+    text_size("2.0"); tour("72-text200"); text_size("1.0")
+    screen_size("720x1280", 320); tour("73-small"); screen_size()
 
 def first_look(server):
     """Every screen before and during the setup, without going through Android's questions."""
@@ -577,13 +710,14 @@ def main():
         ("The SMS app's notification", lambda: sms_app(server)), ("WebOTP", lambda: web_otp(server)),
         ("Screen off", lambda: asleep(server)), ("Server away", lambda: server_away(server)), ("Pause", lambda: pause(server)),
         ("Authenticator import", lambda: authenticator(server)), ("A second link", lambda: other_link(server)), ("Test button", lambda: test_button(server)),
+        ("Agents", lambda: agents(server)),
         ("Whole notifications", lambda: whole_notifications(server)), ("Restart", lambda: restart(server)),
         ("What is saved", lambda: nothing_is_saved(server)), ("Looks", looks), ("Unpair", lambda: unpair(server)),
         ("Release build", lambda: release_build(a.release_apk, server)),
     ]
     if a.screens:
         steps = [("Before and in the setup", lambda: first_look(server)), ("Authenticator import", lambda: authenticator(server)),
-                 ("Messages", lambda: history(server)), ("Looks", looks), ("Film", lambda: film(server))]
+                 ("Messages", lambda: history(server)), ("Looks", looks), ("Agents", lambda: hub_looks(server)), ("Film", lambda: film(server))]
     for name, step in steps:
         print(f"\n{name}", flush=True)
         try: step()
