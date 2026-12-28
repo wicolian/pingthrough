@@ -1,0 +1,24 @@
+[package]
+name = "pingthrough"
+version = "0.2.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+anyhow = "1"
+async-stream = "0.3"
+axum = { version="0.8", features=["ws","multipart"] }
+base64 = "0.22"
+futures-util = "0.3"
+rand = "0.9"
+regex = "1"
+reqwest = { version="0.12", default-features=false, features=["rustls-tls","json"] }
+rusqlite = { version="0.37", features=["bundled"] }
+serde_json = "1"
+sha2 = "0.10"
+p256 = {version="0.13",features=["pem","ecdsa"]}
+tokio = {version="1",features=["full"]}
+unicode-normalization = "0.1"
+url = "2"
+[profile.release]
+strip = true
