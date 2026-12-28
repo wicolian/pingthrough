@@ -5,6 +5,13 @@ use axum::extract::{
 };
 use futures_util::{StreamExt, pin_mut};
 
+// Charge at least one of 128 publisher slots, even for tiny messages.
+// Each broadcast receiver shares the same Arc and therefore the same lease.
+pub fn reserve(v: &V, bytes: usize) -> Result<limits::Lease> {
+    limits::EVENTS
+        .take(s(v, "_owner"), bytes.max(31_250))
+        .ok_or_else(|| limits::Capacity.into())
+}
 pub fn seconds(raw: &str) -> Option<i64> {
     let (n, unit) = raw.split_at_checked(raw.find(|c: char| !c.is_ascii_digit())?)?;
     n.parse::<i64>().ok()?.checked_mul(match unit {
@@ -84,6 +91,30 @@ pub async fn subscribe(
     if phone {
         q.remove("scheduled");
     }
+    if topics.len() > 2048
+        || topics.split(',').count() > 32
+        || (!phone && !topics.split(',').all(valid))
+    {
+        return err(400, "invalid topic list");
+    }
+    q.retain(|k, _| {
+        matches!(
+            k.as_str(),
+            "id" | "message" | "title" | "priority" | "tags" | "poll" | "since" | "scheduled"
+        )
+    });
+    if q.iter().any(|(k, v)| {
+        v.len()
+            > match k.as_str() {
+                "message" => 4096,
+                "title" => 1024,
+                "tags" => 512,
+                _ => 64,
+            }
+    }) || q.get("tags").is_some_and(|v| v.split(',').count() > 32)
+    {
+        return err(400, "filter too long");
+    }
     let poll = q.get("poll").is_some_and(|v| yes(v));
     let valid = move |who: &str, topics: &str| {
         if phone {
@@ -95,8 +126,20 @@ pub async fn subscribe(
     if !valid(&who, &topics) {
         return err(403, "denied");
     }
+    let Some(stream_slot) = limits::STREAMS.take(&who, 1) else {
+        return err(429, "stream limit");
+    };
+    let history_slot = if poll || q.contains_key("since") {
+        let Some(slot) = limits::HISTORY.take(&who, 1) else {
+            return err(429, "history limit");
+        };
+        Some(slot)
+    } else {
+        None
+    };
     let mut rx = h.events.subscribe();
     let body = async_stream::stream! {
+        let _stream_slot=stream_slot;
         let accept = |v: &V| if phone {
             phone::visible(&who, v)
         } else {
@@ -107,12 +150,12 @@ pub async fn subscribe(
         if !poll { yield format_event(control("open"), &kind) }
         let mut overlapping = 0;
         let mut replayed = std::collections::HashSet::new();
-        if poll || q.contains_key("since") {
+        if let Some(_history_slot)=history_slot {
             let Ok(rows) = history(&h, &q, accept) else { return };
             overlapping = rx.len();
             for v in rows {
                 if !valid(&who, &topics) { return }
-                replayed.insert(s(&v, "id").to_owned());
+                if overlapping>0 {replayed.insert(s(&v, "id").to_owned());}
                 yield format_event(output(v), &kind)
             }
         }
@@ -123,13 +166,19 @@ pub async fn subscribe(
             match result {
                 Err(_) => yield format_event(control("keepalive"), &kind),
                 Ok(Err(_)) => break,
-                Ok(Ok(v)) => {
+                Ok(Ok(event)) => {
+                    let v=&event.0;
                     // Only records queued before the snapshot can be duplicates.
                     // A later emergency retry deliberately has the same message ID.
-                    let duplicate = overlapping > 0 && replayed.contains(s(&v,"id"));
-                    overlapping = overlapping.saturating_sub(1);
-                    if !duplicate && accept(&v) && matches(&v, &q) {
-                        yield format_event(output(v), &kind)
+                    let duplicate = overlapping > 0 && replayed.contains(s(v,"id"));
+                    if overlapping>0 {
+                        overlapping-=1;
+                        if overlapping==0 {replayed=std::collections::HashSet::new();}
+                    }
+                    if !duplicate && accept(v) && matches(v, &q) {
+                        let line = format_event(output(v.clone()), &kind);
+                        drop(event);
+                        yield line
                     }
                 }
             }

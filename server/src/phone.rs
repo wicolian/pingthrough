@@ -149,17 +149,19 @@ fn update(h: &Hub, hash: &str, who: &str, op: &str, d: &V) -> Result<Response> {
         );
         store::put(
             &db,
+            hash,
             &format!("pref:{hash}:{t}"),
             &json!({"mute":d["mute"],"quiet":q}),
             i64::MAX,
         )?;
     } else {
         let id = s(d, "id");
+        ensure!(valid(id) && who.len() <= 128, "invalid ID");
         let v = store::message(&db, id)?;
         ensure!(visible(hash, &v), "denied");
         let until = v["expires"].as_i64().unwrap_or(now());
         match op {
-            "read" => store::put(&db, &format!("read:{hash}:{id}"), &json!(true), until)?,
+            "read" => store::put(&db, hash, &format!("read:{hash}:{id}"), &json!(true), until)?,
             "act" => {
                 ensure!(
                     v["actions"]
@@ -169,6 +171,7 @@ fn update(h: &Hub, hash: &str, who: &str, op: &str, d: &V) -> Result<Response> {
                 );
                 store::put(
                     &db,
+                    hash,
                     &format!("act:{id}"),
                     &json!({"id":id,"action":d["action"],"device":who,"time":now()}),
                     until,
@@ -197,10 +200,25 @@ pub async fn handle(State(h): State<Hub>, req: Request) -> Response {
     }
     let q = query(req.uri().query().unwrap_or_default());
     if req.method() == "GET" || req.method() == "HEAD" {
+        if matches!(op, "feed" | "topics") {
+            let Some(permit) = limits::HISTORY.take(&hash, 1) else {
+                return err(429, "history limit");
+            };
+            let result = if op == "topics" {
+                topics(&h, &hash)
+            } else {
+                stream::history(&h,&q,|v|visible(&hash,v)&&v["time"].as_i64()<=Some(now()))
+                    .map(|rows|json!({"messages":rows.into_iter().map(|v|item(&h,&hash,v)).collect::<Vec<_>>()}))
+            };
+            return match result {
+                Ok(data) => limits::held(data.to_string().into_bytes(), permit, "application/json"),
+                Err(_) => err(500, "history unavailable"),
+            };
+        }
         return match op {
             "now" => {
                 let mut page = h.questions.lock().unwrap().seen(&who, push::public(&h.key));
-                let latest = h.alerts.lock().unwrap().get(&hash).cloned();
+                let latest = h.alerts.lock().unwrap().get(&hash).map(|m| m.0.clone());
                 if let Some(v) = latest
                     && v["expires"].as_i64() > Some(now())
                     && alert(&h, &hash, &v)
@@ -210,17 +228,6 @@ pub async fn handle(State(h): State<Hub>, req: Request) -> Response {
                 json(page)
             }
             "stream" => stream::subscribe(h, hash, String::new(), "stream".into(), q, req).await,
-            "feed" => match stream::history(&h, &q, |v| {
-                visible(&hash, v) && v["time"].as_i64() <= Some(now())
-            }) {
-                Ok(rows) => json(
-                    json!({"messages":rows.into_iter().map(|v|item(&h,&hash,v)).collect::<Vec<_>>()}),
-                ),
-                Err(_) => err(500, "feed unavailable"),
-            },
-            "topics" => topics(&h, &hash)
-                .map(json)
-                .unwrap_or_else(|_| err(500, "topics unavailable")),
             "glances" => {
                 let g = store::get(&h.db.lock().unwrap(), &format!("glance:{hash}"));
                 json(json!({"glances":if g.is_null(){json!({})}else{g}}))
@@ -235,10 +242,11 @@ pub async fn handle(State(h): State<Hub>, req: Request) -> Response {
         return err(403, "JSON required");
     }
     let op = op.to_owned();
-    let Ok(body) = axum::body::to_bytes(req.into_body(), 65536).await else {
-        return err(413, "too big");
+    let (body, _) = match upload::topic_body(req.into_body(), &hash, limits::META).await {
+        Ok(input) => input,
+        Err(status) => return err(status.as_u16(), "request limit"),
     };
-    let Ok(d) = serde_json::from_slice::<V>(&body) else {
+    let Ok(d) = limits::json_tree(&body) else {
         return err(400, "invalid JSON");
     };
     if device(&hash).as_ref() != Some(&who) {

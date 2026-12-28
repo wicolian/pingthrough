@@ -45,12 +45,13 @@ fn params(req: &Request) -> Map {
 fn auth(req: &Request) -> Option<String> {
     let mut raw = header(req.headers(), "authorization").to_owned();
     if raw.is_empty() {
-        let q = query(req.uri().query()?);
-        let a = q.get("auth")?.trim_end_matches('=');
+        let (_, auth) = url::form_urlencoded::parse(req.uri().query()?.as_bytes())
+            .find(|(k, _)| k == "auth")?;
+        let a = auth.trim_end_matches('=');
         raw = String::from_utf8(
             URL_SAFE_NO_PAD
                 .decode(a)
-                .or_else(|_| STANDARD.decode(&q["auth"]))
+                .or_else(|_| STANDARD.decode(auth.as_bytes()))
                 .ok()?,
         )
         .ok()?;
@@ -67,7 +68,20 @@ fn auth(req: &Request) -> Option<String> {
     let owner = c["tokens"][&hash].as_str()?;
     (user.is_empty() || user == owner).then_some(hash)
 }
+pub fn tags(raw: &str) -> Result<V> {
+    ensure!(
+        raw.len() <= 512 && raw.split(',').count() <= 32,
+        "too many tags"
+    );
+    Ok(json!(
+        raw.split(',')
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .collect::<Vec<_>>()
+    ))
+}
 fn actions(raw: &str) -> Result<V> {
+    ensure!(raw.len() <= 8192, "actions too large");
     let mut list: Vec<V> = if raw.trim_start().starts_with('[') {
         serde_json::from_str(raw)?
     } else {
@@ -120,11 +134,22 @@ fn actions(raw: &str) -> Result<V> {
         });
         for (name, value) in fields {
             let valid = match name.as_str() {
-                "headers" | "extras" => value
-                    .as_object()
-                    .is_some_and(|map| map.values().all(V::is_string)),
+                "headers" | "extras" => value.as_object().is_some_and(|map| {
+                    map.len() <= 16
+                        && map.iter().all(|(k, v)| {
+                            k.len() <= 128 && v.as_str().is_some_and(|text| text.len() <= 1024)
+                        })
+                }),
                 "clear" => value.is_boolean(),
-                _ => value.is_string(),
+                _ => value.as_str().is_some_and(|v| {
+                    v.len()
+                        <= match name.as_str() {
+                            "label" | "intent" => 256,
+                            "action" | "method" => 16,
+                            "url" => 2048,
+                            _ => 4096,
+                        }
+                }),
             };
             ensure!(valid, "invalid action field");
         }
@@ -202,6 +227,7 @@ pub fn filename(name: &str) -> bool {
 }
 pub fn upload(v: &mut V, name: &str, len: usize) -> Result<()> {
     ensure!(filename(name) && len <= 15 * 1024 * 1024, "invalid upload");
+    ensure!(setting("url").len() <= 2000, "base URL too long");
     v["attachment"] = json!({"name":name,"size":len,"url":format!("{}/file/{}",setting("url"),s(v,"id")),"expires":v["expires"],"type":"application/octet-stream"});
     Ok(())
 }
@@ -211,8 +237,12 @@ pub fn publish(h: &Hub, who: &str, topic: &str, mut q: Map, body: Bytes, event: 
         "unavailable topic"
     );
     let get = |k: &str| q.get(k).map_or("", String::as_str);
+    ensure!(
+        get("template").len() <= 128 && get("message").len() <= limits::META,
+        "field too long"
+    );
     if !get("template").is_empty() {
-        let data: V = serde_json::from_slice(&body)?;
+        let data = limits::json_tree(&body)?;
         let template = config()["templates"][get("template")].clone();
         ensure!(
             stream::yes(get("template")) || template.is_object(),
@@ -259,7 +289,7 @@ pub fn publish(h: &Hub, who: &str, topic: &str, mut q: Map, body: Bytes, event: 
         ensure!(!get("sequence_id").is_empty(), "sequence required")
     }
     if !get("tags").is_empty() {
-        v["tags"] = json!(get("tags").split(',').map(str::trim).collect::<Vec<_>>())
+        v["tags"] = tags(get("tags"))?
     }
     if !get("actions").is_empty() {
         v["actions"] = actions(get("actions"))?
@@ -308,7 +338,13 @@ pub fn publish(h: &Hub, who: &str, topic: &str, mut q: Map, body: Bytes, event: 
     }
     ensure!(text.len() <= 65536, "too big");
     v["message"] = json!(text);
-    store::publish(h, v, file, !matches!(get("cache"), "0" | "no" | "false"))
+    store::publish(
+        h,
+        who,
+        v,
+        file,
+        !matches!(get("cache"), "0" | "no" | "false"),
+    )
 }
 fn matrix(h: &Hub, who: &str, data: &V) -> Result<V> {
     let mut rejected = vec![];
@@ -406,18 +442,27 @@ pub async fn handle(State(h): State<Hub>, req: Request) -> Response {
     if method == "DELETE" && parts.len() != 2 {
         return err(400, "sequence required");
     }
-    let limit = if path.is_empty() || path == "_matrix/push/v1/notify" {
-        65536
+    let envelope = path.is_empty() || path == "_matrix/push/v1/notify";
+    if !envelope && !allows(&who, parts[0], "w") {
+        return err(403, "denied");
+    }
+    let limit = if envelope
+        || ["template", "attach", "unifiedpush"]
+            .iter()
+            .any(|key| q.contains_key(*key))
+    {
+        limits::META
     } else {
         15 * 1024 * 1024
     };
-    let Ok(mut body) = axum::body::to_bytes(req.into_body(), limit).await else {
-        return err(413, "too big");
+    let (mut body, _lease) = match upload::topic_body(req.into_body(), &who, limit).await {
+        Ok(input) => input,
+        Err(status) => return err(status.as_u16(), "request limit"),
     };
     let mut topic = parts[0].to_string();
     let mut event = "message";
     if path.is_empty() || path == "_matrix/push/v1/notify" {
-        let Ok(data) = serde_json::from_slice::<V>(&body) else {
+        let Ok(data) = limits::json_tree(&body) else {
             return err(400, "invalid JSON");
         };
         if !path.is_empty() {
@@ -442,5 +487,11 @@ pub async fn handle(State(h): State<Hub>, req: Request) -> Response {
     }
     publish(&h, &who, &topic, q, body, event)
         .map(json)
-        .unwrap_or_else(|_| err(400, "invalid publication"))
+        .unwrap_or_else(|e| {
+            if e.is::<limits::Capacity>() {
+                err(429, "capacity reached")
+            } else {
+                err(400, "invalid publication")
+            }
+        })
 }

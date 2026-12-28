@@ -1,5 +1,5 @@
 use super::*;
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 
 pub async fn agent(
     State(h): State<Hub>,
@@ -12,7 +12,7 @@ pub async fn agent(
         let Ok(body) = axum::body::to_bytes(req.into_body(), 65536).await else {
             return err(413, "too big");
         };
-        let Ok(v) = serde_json::from_slice::<V>(&body) else {
+        let Ok(v) = limits::json_tree(&body) else {
             return err(400, "expected JSON");
         };
         return ntfy::publish(
@@ -40,17 +40,25 @@ pub async fn agent(
         "/wait" | "/subscribe" => {
             let wait = arg("wait").parse::<u64>().unwrap_or(60).min(3600);
             let end = tokio::time::Instant::now() + Duration::from_secs(wait);
-            let mut rx = h.events.subscribe();
+            let Some(_slot) = limits::STREAMS.take("local", 1) else {
+                return err(429, "stream limit");
+            };
+            let mut rx = (path == "/subscribe").then(|| h.events.subscribe());
             if path == "/subscribe" && !arg("since").is_empty() {
+                let Some(reading) = limits::HISTORY.take("local", 1) else {
+                    return err(429, "history limit");
+                };
                 let Ok(rows) = stream::history(&h, &q, |v| {
                     v["topic"] == arg("topic") && v["_devices"].is_null()
                 }) else {
                     return err(500, "cannot read cache");
                 };
                 if !rows.is_empty() || wait == 0 {
-                    return json(json!(
-                        rows.into_iter().map(store::public).collect::<Vec<_>>()
-                    ));
+                    let data = serde_json::to_vec(
+                        &rows.into_iter().map(store::public).collect::<Vec<_>>(),
+                    )
+                    .unwrap();
+                    return limits::held(data, reading, "application/json");
                 }
             }
             loop {
@@ -65,11 +73,12 @@ pub async fn agent(
                 }
                 if path == "/wait" {
                     tokio::time::sleep(Duration::from_millis(200)).await
-                } else {
+                } else if let Some(rx) = rx.as_mut() {
                     match tokio::time::timeout_at(end, rx.recv()).await {
-                        Ok(Ok(v)) => {
+                        Ok(Ok(event)) => {
+                            let v = &event.0;
                             if v["topic"] == arg("topic") && v["_devices"].is_null() {
-                                return json(json!([store::public(v)]));
+                                return json(json!([store::public(v.clone())]));
                             }
                         }
                         _ => return json(V::Null),
@@ -81,6 +90,11 @@ pub async fn agent(
     }
 }
 async fn call(path: &str, v: V) -> Result<V> {
+    limits::json_tree(call_text(path, v).await?.as_bytes())
+}
+// Pass subscription lists through as JSON text instead of rebuilding the
+// entire replay as a JSON tree in the CLI or MCP client.
+async fn call_text(path: &str, v: V) -> Result<String> {
     let client = reqwest::Client::builder()
         .unix_socket(home().join("run/read.sock"))
         .no_proxy()
@@ -97,13 +111,23 @@ async fn call(path: &str, v: V) -> Result<V> {
         .send()
         .await
         .map_err(|_| anyhow::anyhow!("hub connection lost. Nothing approved."))?;
+    let mut r = r;
     let status = r.status();
-    let data = r
-        .json::<V>()
-        .await
-        .map_err(|_| anyhow::anyhow!("invalid hub response"))?;
-    ensure!(status.is_success(), "{}", s(&data, "error"));
-    Ok(data)
+    let mut bytes = Vec::new();
+    while let Some(chunk) = r.chunk().await? {
+        ensure!(
+            bytes.len() + chunk.len() <= 10_100_000,
+            "response too large"
+        );
+        bytes.extend_from_slice(&chunk);
+    }
+    if !status.is_success() {
+        let data = limits::json_tree(&bytes)?;
+        bail!("{}", s(&data, "error"));
+    }
+
+    let raw: &serde_json::value::RawValue = serde_json::from_slice(&bytes)?;
+    Ok(raw.get().to_owned())
 }
 fn tools() -> V {
     let mut tools = vec![];
@@ -166,8 +190,14 @@ fn tools() -> V {
     }
     json!(tools)
 }
-async fn tool(name: &str, mut a: V) -> Result<V> {
-    ensure!(a.is_object(), "arguments required");
+async fn tool(name: &str, mut a: V) -> Result<String> {
+    let Some(args) = a.as_object_mut() else {
+        bail!("arguments required")
+    };
+    args.retain(|_, v| !v.is_null());
+    if let Some(from) = args.get("from") {
+        ensure!(from.is_string(), "from must be text")
+    }
     if let Some(wait) = a.get("wait_seconds") {
         a["wait"] = wait.clone()
     }
@@ -190,17 +220,39 @@ async fn tool(name: &str, mut a: V) -> Result<V> {
             a["text"] = a["question"].clone();
             "ask"
         }
-        "tell_user" => "tell",
+        "tell_user" => {
+            ensure!(!s(&a, "text").trim().is_empty(), "non-empty text required");
+            "tell"
+        }
+        "publish" => {
+            ensure!(
+                !s(&a, "message").trim().is_empty(),
+                "non-empty message required"
+            );
+            "publish"
+        }
         "wait_action" => "wait",
-        "receipt" | "publish" | "subscribe" => name,
+        "receipt" | "subscribe" => name,
         _ => bail!("unknown tool"),
     };
-    call(path, a).await
+    call_text(path, a).await
 }
 async fn mcp() -> Result<()> {
-    let mut lines = BufReader::new(tokio::io::stdin()).lines();
-    while let Some(line) = lines.next_line().await? {
-        let Ok(m) = serde_json::from_str::<V>(&line) else {
+    let mut reader = BufReader::new(tokio::io::stdin());
+    loop {
+        let mut line = Vec::new();
+        if (&mut reader)
+            .take(limits::META as u64 + 2)
+            .read_until(b'\n', &mut line)
+            .await?
+            == 0
+        {
+            break;
+        }
+        let line = line.strip_suffix(b"\n").unwrap_or(&line);
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        ensure!(line.len() <= limits::META, "MCP request too large");
+        let Ok(m) = limits::json_tree(line) else {
             continue;
         };
         if m.get("id").is_none() {
@@ -216,7 +268,7 @@ async fn mcp() -> Result<()> {
             "tools/list" => json!({"tools":tools()}),
             "tools/call" => {
                 let r = tool(s(p, "name"), p["arguments"].clone()).await;
-                json!({"isError":r.is_err(),"content":[{"type":"text","text":match r{Ok(v)=>v.to_string(),Err(e)=>e.to_string()}}]})
+                json!({"isError":r.is_err(),"content":[{"type":"text","text":match r{Ok(v)=>v,Err(e)=>e.to_string()}}]})
             }
             _ => {
                 out["error"] = json!({"code":-32601,"message":"unknown method"});
@@ -250,7 +302,7 @@ fn admin(cmd: &str, args: &[String]) -> Result<()> {
     lock.lock()?;
     let path = home().join("config.json");
     let mut c = if path.exists() {
-        serde_json::from_slice(&fs::read(&path)?)?
+        limits::local_json(&path, limits::CONFIG)?
     } else {
         json!({})
     };
@@ -308,7 +360,9 @@ fn admin(cmd: &str, args: &[String]) -> Result<()> {
         }
         _ => bail!("invalid administration command or external pairing file"),
     }
-    save(&path, &serde_json::to_vec_pretty(&c)?)?;
+    let bytes = serde_json::to_vec_pretty(&c)?;
+    ensure!(bytes.len() <= limits::CONFIG, "config too large");
+    save(&path, &bytes)?;
     if !output.is_empty() {
         println!("{output}")
     }
@@ -390,7 +444,7 @@ pub async fn run(mut a: Vec<String>) -> Result<u8> {
         "publish" => {
             let v = match a.as_slice() {
                 [topic, message] => json!({"topic":topic,"message":message}),
-                [raw] => serde_json::from_str(raw)?,
+                [raw] => limits::json_tree(raw.as_bytes())?,
                 _ => bail!("publish TOPIC MESSAGE or JSON"),
             };
             println!("{}", call("publish", v).await?)
@@ -404,7 +458,7 @@ pub async fn run(mut a: Vec<String>) -> Result<u8> {
             } else {
                 json!({"id":a[0],"wait":wait})
             };
-            println!("{}", call(&cmd, data).await?)
+            println!("{}", call_text(&cmd, data).await?)
         }
         _ => admin(&cmd, &a)?,
     }

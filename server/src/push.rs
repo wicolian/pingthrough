@@ -135,6 +135,7 @@ pub fn subscription(hash: &str) -> PathBuf {
 }
 async fn send(h: Hub, hash: String, ttl: i64) -> Result<()> {
     let p = subscription(&hash);
+    ensure!(fs::metadata(&p)?.len() <= 8192, "invalid subscription size");
     let bytes = fs::read(&p)?;
     let addr: String = serde_json::from_slice(&bytes)?;
     ensure!(endpoint(&addr), "invalid service");
@@ -174,16 +175,23 @@ pub fn wake(h: Hub, msg: Option<&V>, ttl: i64) {
             // A wakeup carries no content. Keep the last eligible notification separate
             // from questions, even for a retry or a cache-disabled publication.
             let mut alerts = h.alerts.lock().unwrap();
-            alerts.retain(|_, m| m["expires"].as_i64() > Some(now()));
+            alerts.retain(|_, (m, _)| m["expires"].as_i64() > Some(now()));
+            alerts.remove(hash);
+            let owner = msg.map_or("local", |v| s(v, "_owner"));
             if let Some(v) = msg {
-                alerts.insert(hash.to_owned(), v.clone());
-            } else {
-                alerts.remove(hash);
+                let Some(lease) = limits::ALERTS.take(owner, v.to_string().len()) else {
+                    continue;
+                };
+                alerts.insert(hash.to_owned(), (v.clone(), lease));
             }
+            let Some(outbound) = limits::OUTBOUND.take(owner, 1) else {
+                continue;
+            };
             drop(alerts);
             let h = h.clone();
             let hash = hash.to_owned();
             tokio::spawn(async move {
+                let _outbound = outbound;
                 let _ = send(h, hash, ttl).await;
             });
         }

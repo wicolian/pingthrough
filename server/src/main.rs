@@ -28,20 +28,22 @@ use tokio::{
 };
 mod approvals;
 mod cli;
+mod limits;
 mod ntfy;
 mod phone;
 mod push;
 mod pushover;
 mod store;
 mod stream;
+mod upload;
 
 type Map = HashMap<String, String>;
 type Hub = Arc<Server>;
 struct Server {
     db: Mutex<Connection>,
     questions: Mutex<approvals::Questions>,
-    events: broadcast::Sender<V>,
-    alerts: Mutex<HashMap<String, V>>,
+    events: broadcast::Sender<Arc<store::Delivery>>,
+    alerts: Mutex<HashMap<String, store::Delivery>>,
     rates: Mutex<HashMap<String, (i64, u64)>>,
     key: p256::SecretKey,
 }
@@ -69,9 +71,8 @@ fn config() -> Arc<V> {
     {
         return v.clone();
     }
-    let value = fs::read(path)
+    let value = limits::local_json(&path, limits::CONFIG)
         .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
         .filter(V::is_object)
         .unwrap_or(V::Null);
     let value = Arc::new(value);
@@ -92,9 +93,8 @@ fn devices() -> V {
     if path.is_empty() {
         return config()["devices"].clone();
     }
-    fs::read(path)
+    limits::local_json(Path::new(&path), limits::CONFIG)
         .ok()
-        .and_then(|b| serde_json::from_slice::<V>(&b).ok())
         .map(|mut v| v["devices"].take())
         .unwrap_or(V::Null)
 }
@@ -102,7 +102,7 @@ fn device(hash: &str) -> Option<String> {
     devices()
         .as_object()?
         .iter()
-        .find(|(_, d)| d.as_str() == Some(hash))
+        .find(|(name, d)| name.len() <= 128 && d.as_str() == Some(hash))
         .map(|(name, _)| name.clone())
 }
 fn id(len: usize) -> String {
@@ -207,7 +207,16 @@ async fn guard(req: Request, next: axum::middleware::Next) -> Response {
     // Only static assets may bypass origin checks, never the paired API.
     let asset = matches!(req.method().as_str(), "GET" | "HEAD")
         && (req.uri().path().starts_with("/y/") || req.uri().path().starts_with("/look/"));
-    let mut r = if asset || same_site(req.headers()) {
+    let mut r = if req.uri().to_string().len() > 8192
+        || req
+            .headers()
+            .iter()
+            .map(|(k, v)| k.as_str().len() + v.len())
+            .sum::<usize>()
+            > limits::META
+    {
+        err(431, "request headers too large")
+    } else if asset || same_site(req.headers()) {
         next.run(req).await
     } else {
         err(403, "foreign origin")
@@ -268,7 +277,9 @@ async fn serve(listen: String) -> Result<()> {
         .route("/look/{*rest}", get(phone::look))
         .route(
             "/1/{*rest}",
-            any(pushover::handle).layer(axum::extract::DefaultBodyLimit::max(8 * 1024 * 1024)),
+            any(pushover::handle).layer(axum::extract::DefaultBodyLimit::max(
+                limits::FILE + limits::META,
+            )),
         )
         .fallback(ntfy::handle)
         .layer(axum::middleware::from_fn(guard))

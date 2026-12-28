@@ -1,5 +1,4 @@
 use super::*;
-use axum::extract::{FromRequest, Multipart};
 
 fn sounds() -> V {
     let mut out = json!({});
@@ -7,130 +6,6 @@ fn sounds() -> V {
  out[name]=json!(format!("{}{}",&name[..1].to_uppercase(),&name[1..]));
  }
     out
-}
-const METADATA: usize = 64 * 1024;
-const FILE: usize = 5 * 1024 * 1024;
-const ENCODED: usize = 8 * 1024 * 1024;
-const LARGE: StatusCode = StatusCode::PAYLOAD_TOO_LARGE;
-const BAD: StatusCode = StatusCode::BAD_REQUEST;
-
-// The token may be inside the last form field. Bound work before authentication.
-async fn read(req: Request, allow_file: bool) -> Result<(Map, Option<Vec<u8>>), StatusCode> {
-    use futures_util::StreamExt;
-    let mut q = query(req.uri().query().unwrap_or_default());
-    let kind = header(req.headers(), "content-type").to_owned();
-    if kind.starts_with("multipart/form-data") {
-        // Count framing and part headers too, including chunked requests.
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        let total = Arc::new(AtomicUsize::new(0));
-        let count = total.clone();
-        let req = req.map(|body| {
-            Body::from_stream(body.into_data_stream().inspect(move |chunk| {
-                if let Ok(data) = chunk {
-                    count.fetch_add(data.len(), Ordering::Relaxed);
-                }
-            }))
-        });
-        let mut file = None;
-        let mut remaining = METADATA;
-        let mut form = Multipart::from_request(req, &()).await.map_err(|_| BAD)?;
-        while let Some(mut f) = form.next_field().await.map_err(|_| BAD)? {
-            let name = f.name().ok_or(BAD)?.to_string();
-            remaining = remaining.checked_sub(name.len() + 1).ok_or(LARGE)?;
-            let upload = allow_file && name == "attachment";
-            let limit = if upload { FILE } else { remaining };
-            let mut bytes = Vec::new();
-            while let Some(chunk) = f.chunk().await.map_err(|_| BAD)? {
-                if bytes.len() + chunk.len() > limit {
-                    return Err(LARGE);
-                }
-                bytes.extend_from_slice(&chunk);
-            }
-            if upload {
-                if file.is_some() {
-                    return Err(BAD);
-                }
-                q.insert(
-                    "filename".into(),
-                    f.file_name().unwrap_or("image.jpg").into(),
-                );
-                file = Some(bytes);
-            } else {
-                remaining -= bytes.len();
-                q.insert(name, String::from_utf8(bytes).map_err(|_| BAD)?);
-            }
-        }
-        if total.load(Ordering::Relaxed) > METADATA + file.as_ref().map_or(0, Vec::len) {
-            return Err(LARGE);
-        }
-        return Ok((q, file));
-    }
-
-    // JSON and form clients can include an inline base64 attachment. Its field
-    // must start within the metadata budget before we accept a larger body.
-    let json = kind.starts_with("application/json");
-    let mut stream = req.into_body().into_data_stream();
-    let mut bytes = Vec::new();
-    let mut limit = METADATA;
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|_| BAD)?;
-        if bytes.len() + chunk.len() > ENCODED {
-            return Err(LARGE);
-        }
-        bytes.extend_from_slice(&chunk);
-        if bytes.len() > limit {
-            if !allow_file {
-                return Err(LARGE);
-            }
-            let prefix = &bytes[..METADATA];
-            let attachment = if json {
-                static KEY: std::sync::LazyLock<regex::bytes::Regex> =
-                    std::sync::LazyLock::new(|| {
-                        regex::bytes::Regex::new(r#""attachment_base64"\s*:\s*""#).unwrap()
-                    });
-                KEY.is_match(prefix)
-            } else {
-                prefix
-                    .split(|b| *b == b'&')
-                    .any(|f| f.starts_with(b"attachment_base64="))
-            };
-            if !attachment {
-                return Err(LARGE);
-            }
-            limit = ENCODED;
-        }
-    }
-    let mut fields = if json && !bytes.is_empty() {
-        ntfy::fields(&serde_json::from_slice(&bytes).map_err(|_| BAD)?)
-    } else {
-        query(std::str::from_utf8(&bytes).map_err(|_| BAD)?)
-    };
-    let raw = fields.remove("attachment_base64");
-    let file_size = if json {
-        raw.as_ref().map_or(0, String::len)
-    } else {
-        bytes
-            .split(|b| *b == b'&')
-            .filter_map(|f| f.strip_prefix(b"attachment_base64="))
-            .next_back()
-            .map_or(0, |value| value.len())
-    };
-    if bytes.len().saturating_sub(file_size) > METADATA {
-        return Err(LARGE);
-    }
-    let file = match raw {
-        Some(payload) if allow_file => {
-            let blob = STANDARD.decode(payload).map_err(|_| BAD)?;
-            if blob.len() > FILE {
-                return Err(LARGE);
-            }
-            Some(blob)
-        }
-        Some(_) => return Err(BAD),
-        None => None,
-    };
-    q.extend(fields);
-    Ok((q, file))
 }
 fn groups(db: &Connection, app: &str, route: &str, post: bool, q: &Map) -> Result<V> {
     let key = format!("groups:{app}");
@@ -197,7 +72,7 @@ fn groups(db: &Connection, app: &str, route: &str, post: bool, q: &Map) -> Resul
         _ => bail!("unknown group"),
     }
     if post {
-        store::put(db, &key, &all, i64::MAX)?
+        store::put(db, app, &key, &all, i64::MAX)?
     }
     Ok(result)
 }
@@ -210,16 +85,26 @@ fn recipients(db: &Connection, app: &str, user: &str, device: &str) -> Result<V>
         let names = c["recipients"][user]
             .as_array()
             .ok_or_else(|| anyhow::anyhow!("user"))?;
+        ensure!(names.len() <= 50, "too many devices");
         for name in names.iter().filter_map(V::as_str) {
             if (filter.is_empty() || filter.split(',').any(|x| x == name))
                 && (device.is_empty() || device.split(',').any(|x| x == name))
                 && let Some(hash) = phones[name].as_str()
             {
+                ensure!(hash.len() == 64 && user.len() <= 64, "recipient");
                 targets[hash] = json!(user);
+                ensure!(
+                    targets.as_object().is_some_and(|m| m.len() <= 50),
+                    "too many targets"
+                );
             }
         }
         Ok(())
     };
+    ensure!(
+        user.split(',').count() <= 50 && device.split(',').count() <= 50,
+        "recipient count"
+    );
     for key in user.split(',') {
         if let Some(members) = groups[key]["users"].as_array() {
             for m in members.iter().filter(|m| m["disabled"] == false) {
@@ -235,7 +120,7 @@ fn recipients(db: &Connection, app: &str, user: &str, device: &str) -> Result<V>
     );
     Ok(targets)
 }
-fn glances(db: &Connection, targets: &V, q: &Map) -> Result<V> {
+fn glances(db: &Connection, app: &str, targets: &V, q: &Map) -> Result<V> {
     let mut updates = json!({});
     for k in ["title", "text", "subtext", "count", "percent"] {
         if let Some(x) = q.get(k) {
@@ -256,7 +141,7 @@ fn glances(db: &Connection, targets: &V, q: &Map) -> Result<V> {
         for (k, v) in updates.as_object().unwrap() {
             g[k] = v.clone()
         }
-        store::put(db, &key, &g, i64::MAX)?;
+        store::put(db, app, &key, &g, i64::MAX)?;
     }
     Ok(json!({}))
 }
@@ -265,7 +150,13 @@ pub fn register(db: &Connection, v: &V) -> Result<()> {
     let end = v["_end"].as_i64().unwrap();
     let state = json!({"receipt":receipt,"acknowledged":0,"acknowledged_at":0,"acknowledged_by":"","acknowledged_by_device":"","last_delivered_at":now(),"expired":0,"expires_at":end,"called_back":0,"called_back_at":0,
  "_message":v["id"],"_app":v["_app"],"_tags":v["tags"],"_retry":v["_retry"],"_count":0,"_callback":v["_callback"]});
-    store::put(db, &format!("receipt:{receipt}"), &state, end + 604800)
+    store::put(
+        db,
+        s(v, "_app"),
+        &format!("receipt:{receipt}"),
+        &state,
+        end + 604800,
+    )
 }
 pub fn receipt(db: &Connection, id: &str) -> V {
     let mut r = store::get(db, &format!("receipt:{id}"));
@@ -284,7 +175,13 @@ pub fn ack(db: &Connection, v: &V, hash: &str, who: &str) -> Result<bool> {
     r["acknowledged_at"] = json!(now());
     r["acknowledged_by"] = v["_devices"][hash].clone();
     r["acknowledged_by_device"] = json!(who);
-    store::put(db, &format!("receipt:{id}"), &r, now() + 604800)?;
+    store::put(
+        db,
+        s(&r, "_app"),
+        &format!("receipt:{id}"),
+        &r,
+        now() + 604800,
+    )?;
     Ok(true)
 }
 fn all_receipts(db: &Connection) -> Result<Vec<String>> {
@@ -293,7 +190,7 @@ fn all_receipts(db: &Connection) -> Result<Vec<String>> {
         .query_map([], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?)
 }
-pub fn tick(h: &Hub, db: &Connection, due: &mut Vec<V>) -> Result<()> {
+pub fn tick(h: &Hub, db: &Connection, due: &mut Vec<store::Delivery>) -> Result<()> {
     for id in all_receipts(db)? {
         let mut r = receipt(db, &id);
         let key = format!("receipt:{id}");
@@ -306,29 +203,54 @@ pub fn tick(h: &Hub, db: &Connection, due: &mut Vec<V>) -> Result<()> {
             {
                 continue;
             }
+            let Some(job) = limits::OUTBOUND.take(s(&r, "_app"), 1) else {
+                continue;
+            };
             r["_next"] = json!(now() + 60);
-            store::put(db, &key, &r, now() + 604800)?;
+            if !save_retry(db, &key, &r)? {
+                continue;
+            }
             let h = h.clone();
             tokio::spawn(async move {
+                let _job = job;
                 if push::callback(&url, store::public(r.clone())).await.is_ok() {
                     r["called_back"] = json!(1);
                     r["called_back_at"] = json!(now());
-                    let _ = store::put(&h.db.lock().unwrap(), &key, &r, now() + 604800);
+                    let _ = store::put(
+                        &h.db.lock().unwrap(),
+                        s(&r, "_app"),
+                        &key,
+                        &r,
+                        now() + 604800,
+                    );
                 }
             });
         } else if r["expired"] == 0
             && r["_count"].as_i64() < Some(50)
             && r["last_delivered_at"].as_i64().unwrap() + r["_retry"].as_i64().unwrap() <= now()
         {
-            if let Ok(msg) = store::message(db, s(&r, "_message")) {
-                due.push(msg)
-            }
+            let Ok(msg) = store::message(db, s(&r, "_message")) else {
+                continue;
+            };
+            let Ok(permit) = stream::reserve(&msg, msg.to_string().len()) else {
+                continue;
+            };
             r["_count"] = json!(r["_count"].as_i64().unwrap() + 1);
             r["last_delivered_at"] = json!(now());
-            store::put(db, &key, &r, now() + 604800)?;
+            if save_retry(db, &key, &r)? {
+                due.push((msg, permit))
+            }
         }
     }
     Ok(())
+}
+// A full app ledger may delay its own retries, never another sender's queue.
+fn save_retry(db: &Connection, key: &str, r: &V) -> Result<bool> {
+    match store::put(db, s(r, "_app"), key, r, now() + 604800) {
+        Ok(()) => Ok(true),
+        Err(e) if e.is::<limits::Capacity>() => Ok(false),
+        Err(e) => Err(e),
+    }
 }
 fn receipts(db: &Connection, route: &str, post: bool, app: &str) -> Result<V> {
     let parts: Vec<_> = route.split('/').collect();
@@ -354,13 +276,20 @@ fn receipts(db: &Connection, route: &str, post: bool, app: &str) -> Result<V> {
             return Ok(store::public(r));
         }
         r["expired"] = json!(1);
-        store::put(db, &format!("receipt:{id}"), &r, now() + 604800)?;
+        store::put(
+            db,
+            s(&r, "_app"),
+            &format!("receipt:{id}"),
+            &r,
+            now() + 604800,
+        )?;
     }
     Ok(json!({}))
 }
 fn message(h: &Hub, app: &str, targets: V, q: &Map, file: Option<Vec<u8>>) -> Result<V> {
     let val = |k: &str| q.get(k).map_or("", String::as_str);
     let number = |k: &str, default: i64| q.get(k).map_or(Ok(default), |v| v.parse::<i64>());
+    let tags = ntfy::tags(val("tags"))?;
     let p = number("priority", 0)?;
     let ttl = if p == 2 {
         604800
@@ -385,7 +314,7 @@ fn message(h: &Hub, app: &str, targets: V, q: &Map, file: Option<Vec<u8>>) -> Re
     );
     let mut v = json!({"event":"message","id":id(12),"topic":"pushover","priority":p+3,"time":now(),"timestamp":number("timestamp",now())?,"expires":now()+ttl,"message":val("message"),"title":val("title"),"click":val("url"),"url_title":val("url_title"),"sound":val("sound"),"html":stream::yes(val("html")),"monospace":stream::yes(val("monospace")),"_devices":targets,"_app":app});
     if let Some(bytes) = &file {
-        ensure!(bytes.len() <= FILE, "file");
+        ensure!(bytes.len() <= limits::FILE, "file");
         ntfy::upload(
             &mut v,
             q.get("filename").map_or("image.jpg", String::as_str),
@@ -414,14 +343,14 @@ fn message(h: &Hub, app: &str, targets: V, q: &Map, file: Option<Vec<u8>>) -> Re
                 "callback"
             );
         }
-        v["tags"] = json!(val("tags").split(',').collect::<Vec<_>>());
+        v["tags"] = tags;
         v["_callback"] = json!(callback);
         v["_retry"] = json!(retry);
         v["_end"] = json!(now() + expire);
         v["receipt"] = json!(id(30));
         result["receipt"] = v["receipt"].clone();
     }
-    store::publish(h, v, file, true)?;
+    store::publish(h, app, v, file, true)?;
     Ok(result)
 }
 fn dispatch(
@@ -454,7 +383,7 @@ fn dispatch(
         "users/validate" => Ok(
             json!({"devices":targets.as_object().unwrap().keys().filter_map(|hash|device(hash)).collect::<Vec<_>>(),"licenses":[]}),
         ),
-        "glances" => glances(&db, &targets, q),
+        "glances" => glances(&db, app, &targets, q),
         "messages" => {
             drop(db);
             message(h, app, targets, q, file)
@@ -476,26 +405,35 @@ pub async fn handle(State(h): State<Hub>, req: Request) -> Response {
     if !post && req.method() != "GET" {
         return failure();
     }
-    static READERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
-    let (q, file) = if post {
-        let Ok(_permit) = READERS.try_acquire() else {
-            return err(429, "too many uploads");
-        };
-        match tokio::time::timeout(Duration::from_secs(10), read(req, route == "messages")).await {
-            Err(_) => return err(408, "upload timeout"),
-            Ok(Err(LARGE)) => return err(413, "too big"),
-            Ok(Err(_)) => return failure(),
-            Ok(Ok(input)) => input,
-        }
-    } else {
-        (query(req.uri().query().unwrap_or_default()), None)
+    let upload::Upload {
+        owner: app,
+        fields: q,
+        file,
+        lease: _lease,
+    } = match upload::read(&h, req, post && route == "messages").await {
+        Ok(input) => input,
+        Err(StatusCode::BAD_REQUEST) => return failure(),
+        Err(status) => return err(status.as_u16(), "request limit"),
     };
-    let app = digest(q.get("token").map_or("", String::as_str));
-    if config()["apps"][&app] != true {
+    if q.len() > 64
+        || q.iter().any(|(k, v)| {
+            k.len() > 64
+                || v.len()
+                    > match k.as_str() {
+                        "tags" | "url" => 512,
+                        "message" => 4096,
+                        "title" => 1000,
+                        "url_title" | "name" | "text" | "subtext" => 400,
+                        "memo" => 800,
+                        "filename" => 200,
+                        "callback" => 2048,
+                        "user" | "device" => 2048,
+                        "sound" => 32,
+                        _ => 256,
+                    }
+        })
+    {
         return failure();
-    }
-    if !h.permitted(&app) {
-        return err(429, "rate exceeded");
     }
     let reset = (now() / 2592000 + 1) * 2592000;
     let key = format!("quota:{app}");
@@ -506,16 +444,22 @@ pub async fn handle(State(h): State<Hub>, req: Request) -> Response {
             return failure();
         }
         let used = store::get(&db, &key).as_i64().unwrap_or(0);
-        if charge && (used >= 10000 || store::put(&db, &key, &json!(used + 1), reset).is_err()) {
+        if charge
+            && (used >= 10000 || store::put(&db, &app, &key, &json!(used + 1), reset).is_err())
+        {
             return err(429, "quota exceeded");
         }
         10000 - used - i64::from(charge)
     };
-    let Ok(mut v) = dispatch(&h, &app, &route, post, &q, file) else {
+    let outcome = dispatch(&h, &app, &route, post, &q, file);
+    let Ok(mut v) = outcome else {
         if charge {
             let db = h.db.lock().unwrap();
             let n = store::get(&db, &key).as_i64().unwrap_or(1);
-            let _ = store::put(&db, &key, &json!(n - 1), reset);
+            let _ = store::put(&db, &app, &key, &json!(n - 1), reset);
+        }
+        if outcome.unwrap_err().is::<limits::Capacity>() {
+            return err(429, "storage limit");
         }
         return failure();
     };
