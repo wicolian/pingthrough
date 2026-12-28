@@ -73,7 +73,7 @@ const READY = 1000
 const call = (what, body) => fetch(server + what, { cache: "no-store", signal: AbortSignal.timeout(8000), ...body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } })
 const clock = ago => new Date(Date.now() - ago * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
 const move = (e, from, ms = 420) => calm || e.animate([from, {}], { duration: ms, easing: "cubic-bezier(.22,1,.36,1)", fill: "backwards" })
-let now = { questions: [], recent: [] }, item = null, state = "home", lost = false, gone = false, seenEnd = false, readyAt = 0, early = false, message = "", push = "", stale = true, timer, round = 0
+let now = { questions: [], recent: [] }, item = null, state = "home", lost = false, asleep = false, gone = false, seenEnd = false, readyAt = 0, early = false, message = "", push = "", stale = true, timer, round = 0
 let read = JSON.parse(localStorage.getItem("read") || "[]")          // notices this phone has dismissed
 const over = new Set()                                               // questions this page is done with
 
@@ -165,15 +165,15 @@ function draw() {
     $("line").firstChild.style.transform = `scaleX(${state === "ask" ? Math.min(1, t / item.wait) : 0})`
     if (state === "ask" && !t) return end("Time is up. Nothing was approved.")
     const more = waiting().length - (state === "ask")
-    say(message || (lost ? "Cannot reach your server" : ready && !seenEnd ? "Scroll to read all of it" : more > 0 ? `${more} ${state === "ask" ? "more" : more > 1 ? "questions" : "question"} waiting`
+    say(message || (lost ? asleep ? "Your server is up, but questions are paused" : "Cannot reach your server" : ready && !seenEnd ? "Scroll to read all of it" : more > 0 ? `${more} ${state === "ask" ? "more" : more > 1 ? "questions" : "question"} waiting`
       : state === "ask" ? `Asked at ${item.time}. No answer means no.` : ""), message || lost)
   } else if (state === "sending") say("Sending…")
   else if (state === "sent") { say(""); if (waiting().length && $("keys").classList.contains("sent")) setTimeout(() => state === "sent" && $("keys").classList.contains("sent") && again(), 900) }
   else if (state === "over") { say(""); $("keys").firstChild.textContent = waiting().length ? "Next question" : "OK" }
   else if (state === "home") {
-    $("title").textContent = gone ? "This link was removed." : lost ? "Cannot reach your server." : now.device ? "Nothing needs you." : "One moment."
+    $("title").textContent = gone ? "This link was removed." : lost ? asleep ? "Questions are paused." : "Cannot reach your server." : now.device ? "Nothing needs you." : "One moment."
     if (gone || lost || now.device) show(gone || lost ? "paused" : "empty")
-    $("lead").textContent = gone ? "Run pingthrough add on your server for a new one, and open it on this phone." : lost ? "If you use Tailscale, check that it is on. This page keeps trying."
+    $("lead").textContent = gone ? "Run pingthrough add on your server for a new one, and open it on this phone." : asleep && lost ? "Your server is up, but its hub is not. Run pingthrough hub on there. This page keeps trying." : lost ? "If you use Tailscale, check that it is on. This page keeps trying."
       : now.device ? "When an agent has a question, it comes here." : "Looking for your server."
     const list = gone + JSON.stringify(now.recent.map(r => r.id))
     if ($("recent").dataset.list !== list) $("recent").dataset.list = list, $("recent").replaceChildren(...gone ? [] : now.recent.map(r => {
@@ -232,8 +232,8 @@ async function poll() {
   clearTimeout(timer); const mine = ++round
   try {
     const r = await call("now"); if (mine !== round) return
-    gone = r.status === 403; if (!gone) { const fresh = await r.json(); if (mine !== round) return; now = fresh } lost = false
-  } catch { if (mine !== round) return; lost = true }
+    gone = r.status === 403; if (!r.ok && !gone) throw r.status; if (!gone) { const fresh = await r.json(); if (mine !== round) return; now = fresh } lost = false
+  } catch (e) { if (mine !== round) return; lost = true; asleep = e === 503 }
   if (gone) { if (state !== "home") home() }
   else if (state === "home" && !lost) { if (waiting().length || notice()) next() }
   else if (state === "ask" && !lost) {

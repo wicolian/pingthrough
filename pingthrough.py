@@ -17,6 +17,8 @@
   pingthrough ask "WHICH?" --choices A B [C D]  let your phone pick one; prints it (exit 4, never 0)
   pingthrough tell "TEXT"                       a notice with nothing to answer     (all three: [--from NAME] [--json])
   pingthrough mcp                               the same for agents, as an MCP server on stdin/stdout
+  pingthrough hub on | hub off                  topics, delivery receipts and live streams for apps, at the same address (docs/hub.md)
+  pingthrough publish TOPIC "TEXT"              with the hub on, also: subscribe, wait, receipt, user, access, token, app, recipient, revoke
   pingthrough status | serve [--listen HOST:PORT]
 
 Messages live in memory only: codes for 5 minutes and one use, notifications for an hour.
@@ -92,10 +94,13 @@ ACCOUNTS = HOME / "accounts.json"
 
 
 @contextlib.contextmanager
-def changing_accounts():
-    """One change at a time, also between the service and the command line, so that neither undoes what the other added."""
-    HOME.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with os.fdopen(os.open(HOME / "accounts.lock", os.O_WRONLY | os.O_CREAT, 0o600), "w") as f: fcntl.flock(f, fcntl.LOCK_EX); yield
+def alone(lock):
+    """One change at a time, also between programs, so that none undoes what another added."""
+    lock.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with os.fdopen(os.open(lock, os.O_WRONLY | os.O_CREAT, 0o600), "w") as f: fcntl.flock(f, fcntl.LOCK_EX); yield
+
+
+def changing_accounts(): return alone(HOME / "accounts.lock")
 
 
 def load_accounts():
@@ -253,6 +258,13 @@ def read_choices(raw):
     return choices
 
 
+def read_question(text, who, choices):
+    """What the person will see. ValueError if it cannot be asked."""
+    text = plain(text)
+    if not 0 < len(text) <= MAX_TEXT: raise ValueError(f"the text must have 1 to {MAX_TEXT} characters")
+    return text, plain(who)[:40].strip() or "An agent", read_choices(choices)
+
+
 class Questions:
     """In memory, so a restart ends every question. Only a tap on Yes for this very question, in time, becomes a yes."""
     def __init__(self): self.open, self.done, self.cond = [], collections.deque(maxlen=20), threading.Condition()
@@ -331,6 +343,58 @@ def push(name, device, wait):
         print(f"{name}: notification {'sent' if status < 300 else f'refused ({status})'}", flush=True)
     except Exception as e: print(f"{name}: notification not sent ({type(e).__name__})", flush=True)
 
+# ---------------------------------------------------------------- the hub: a second program for topics, receipts and streams
+
+HUB = HOME.absolute() / "hub"                                    # its own private folder. It never writes in ours, except to push/, which both use
+HUB_COMMANDS = ("publish", "subscribe", "wait", "receipt", "user", "access", "token", "app", "recipient", "revoke")
+HUB_HELP = "https://github.com/wicolian/pingthrough/blob/main/docs/hub.md"
+# The hub's own addresses. Every other address is answered here, as without a hub, so a topic cannot have one of these names.
+TOPIC = r"(?!(?:a|accounts|answer|ask|auth|code|health|inbox|ios|look|p|setup|tell|y)(?:[/,]|$))[\w-]{1,64}"
+HUB_READS = re.compile(rf"/p/[^/]+/(?:now|feed|stream|topics|glances|file/[^/]+)|/1/.+|/v1/health|/metrics|/file/[^/]+|/_matrix/push/v1/notify"
+                       rf"|/{TOPIC}(?:,{TOPIC})*/(?:json|sse|raw|ws)|/{TOPIC}/(?:publish|send|trigger|[\w-]{{1,64}}/(?:clear|read|delete))", re.A)
+HUB_WRITES = re.compile(rf"/p/[^/]+/(?:answer|push|ack|act|read|topics)|/1/.+|/_matrix/push/v1/notify|/|/{TOPIC}(?:/[\w-]{{1,64}}(?:/(?:clear|read|delete))?)?", re.A)
+
+
+def connect(path, wait=5):
+    s = socket.socket(socket.AF_UNIX); s.settimeout(wait)
+    try: s.connect(str(path)); return s
+    except OSError: s.close(); raise
+
+
+def answers(path):
+    try: connect(path).close(); return True
+    except OSError: return False
+
+
+def splice(phone, hub, first, allowed):
+    """Bytes both ways as they come, with at most 64 KB of each in memory, until the hub is done, the phone has gone, or it was removed. Returns how many the phone got."""
+    out, other, reading, sent, moved = {phone: b"", hub: first}, {phone: hub, hub: phone}, {phone, hub}, 0, time.monotonic()
+    for s in other: s.setblocking(False)
+    while hub in reading or out[phone]:
+        readable, writable, _ = select.select([s for s in reading if not out[other[s]]], [s for s in out if out[s]], [], 1)
+        if not allowed() or time.monotonic() - moved > Handler.timeout: return sent      # a stream says something every 15 seconds
+        if readable or writable: moved = time.monotonic()
+        for s in writable:
+            try: n = s.send(out[s])
+            except BlockingIOError: continue
+            except OSError:
+                if s is phone: return sent
+                out[hub] = b""; reading.discard(phone); continue                         # it has heard enough. Its answer can still come
+            out[s] = out[s][n:]; sent += n if s is phone else 0
+        for s in readable:
+            try: data = s.recv(65536)
+            except BlockingIOError: continue
+            except OSError: data = b""
+            if data: out[other[s]] = data; continue
+            reading.discard(s)
+            if s is phone:
+                with contextlib.suppress(OSError): hub.shutdown(socket.SHUT_WR)
+    if sent:                                                     # closing on a phone that is still sending would throw away the answer it did not read yet
+        with contextlib.suppress(OSError):
+            phone.shutdown(socket.SHUT_WR); end = time.monotonic() + 2
+            while (left := end - time.monotonic()) > 0 and select.select([phone], [], [], left)[0] and phone.recv(65536): pass
+    return sent
+
 # ---------------------------------------------------------------- the server
 
 
@@ -365,8 +429,32 @@ class Handler(BaseHTTPRequestHandler):
         return self.read_side() if self.server.reads else self.phone_side()
     do_HEAD = do_GET
 
+    def to_hub(self, config):
+        """Gives the hub what is meant for the hub, and says if it did. Headers and body go as they came: the hub decides on them. Nothing is kept or logged."""
+        path = self.path.split("?")[0]
+        if self.server.reads or not config.get("hub") or not (HUB_READS if self.command in ("GET", "HEAD") else HUB_WRITES).fullmatch(path): return False
+        allowed = (lambda: self.device(load())) if path.startswith("/p/") else lambda: True
+        self.close_connection = True; sent = 0
+        if not allowed(): self.answer(403, {"error": "unknown device"}); return True
+        upgrade = "upgrade" in self.headers.get("Connection", "").lower()                 # that header is about one connection, and the hub gets its own
+        lines = [f"{self.command} {self.path} {'HTTP/1.1' if self.request_version == 'HTTP/1.1' else 'HTTP/1.0'}",
+                 *(f"{k}: {v}" for k, v in self.headers.items() if upgrade or k.lower() != "connection"), *([] if upgrade else ["Connection: close"]), "", ""]
+        self.connection.settimeout(0); early = self.rfile.peek()                          # the start of the body may have come with the headers
+        try:
+            with connect(HUB / "run/in.sock") as hub: sent = splice(self.connection, hub, "\r\n".join(lines).encode("latin-1") + early, allowed)      # never read.sock
+        except (OSError, ValueError): pass
+        self.connection.settimeout(self.timeout)
+        if not sent:
+            with contextlib.suppress(OSError): self.answer(503, {"error": "the hub is not running. On the server: pingthrough hub on"})
+        return True
+
+    def do_PUT(self):
+        if not self.to_hub(load()): self.send_error(501, f"Unsupported method ({self.command!r})")
+    do_DELETE = do_PUT
+
     def phone_side(self):
         config, path = load(), self.path.split("?")[0]
+        if self.to_hub(config): return
         if path == "/health": return self.answer(200, {"ok": True, "app": "pingthrough"})
         if path in ("/setup", "/accounts"): return self.answer(200, (FILES / f"{path[1:]}.html").read_bytes(), "text/html; charset=utf-8", X_Frame_Options="DENY", Content_Security_Policy=PAGE_POLICY)
         if path == "/jsQR.js": return self.look(FILES / "jsQR.js")
@@ -400,7 +488,9 @@ class Handler(BaseHTTPRequestHandler):
         return time.time() < a.get("until", 0) and secrets.compare_digest(a["key"], digest(self.path[3:].split("?")[0]))
 
     def do_POST(self):
-        config = load(); name = None if self.server.reads else self.device(config)
+        config = load()
+        if self.to_hub(config): return
+        name = None if self.server.reads else self.device(config)
         adding = not self.server.reads and self.path.startswith("/a/") and self.may_add_accounts(config)
         if not name and not adding: return self.answer(403, {"error": "unknown device"})
         part = self.path.split("?")[0].split("/")
@@ -461,9 +551,9 @@ class Handler(BaseHTTPRequestHandler):
             hits = self.server.inbox.recent(q.get("words", ""), number("wait", 0, 300), number("since", 600, MESSAGE_TTL))
             return self.answer(200, [{**{k: m[k] for k in ("app", "from", "text", "device")}, "seconds_ago": round(time.time() - m["at"])} for m in hits])
         if u.path in ("/ask", "/tell"):
-            text, who, wait = plain(q.get("text", "")), plain(q.get("from", ""))[:40].strip() or "An agent", number("wait", ASK_WAIT, MAX_ASK_WAIT)
-            if not 0 < len(text) <= MAX_TEXT: return self.answer(400, {"error": f"the text must have 1 to {MAX_TEXT} characters"})
-            try: choices = read_choices(q.get("choices"))
+            if load().get("hub"): return self.answer(503, {"error": "questions go to the hub now, so nobody was asked. Start this program again"})      # never in both
+            wait = number("wait", ASK_WAIT, MAX_ASK_WAIT)
+            try: text, who, choices = read_question(q.get("text", ""), q.get("from", ""), q.get("choices"))
             except ValueError as e: return self.answer(400, {"error": str(e)})
             def wake(keep=wait):
                 for name, device in load()["devices"].items(): threading.Thread(target=push, args=(name, device, keep), daemon=True).start()
@@ -482,7 +572,7 @@ class Handler(BaseHTTPRequestHandler):
             if left < 6: time.sleep(left + 0.2); now, left = time.time(), hits[0]["period"]     # too late to type it: give the next one
             print(f"authenticator code for {title(hits[0])!r}: given", flush=True)
             return self.answer(200, {"code": totp(hits[0], now), "account": title(hits[0]), "seconds_left": int(left)})
-        if u.path == "/health": return self.answer(200, {"ok": True, "version": __version__})
+        if u.path == "/health": return self.answer(200, {"ok": True, "version": __version__, "open": len(self.questions.open)})
         self.answer(404, {"error": "not found"})
 
 
@@ -585,11 +675,10 @@ def show_qr(text):
 # ---------------------------------------------------------------- the command line
 
 
-def ask(path, wait=0, **query):
+def ask(path, wait=0, hub=False, **query):
     c = http.client.HTTPConnection("local")
-    c.sock = socket.socket(socket.AF_UNIX); c.sock.settimeout(wait + 15)
-    try: c.sock.connect(str(RUN / "read.sock"))
-    except OSError: raise SystemExit("pingthrough is not running. Start it: pingthrough setup")
+    try: c.sock = connect((HUB / "run" if hub else RUN) / "read.sock", wait + 15)
+    except OSError: raise SystemExit("The hub is not running, so nobody was asked. Start it: pingthrough hub on" if hub else "pingthrough is not running. Start it: pingthrough setup")
     c.request("GET", f"{path}?" + urllib.parse.urlencode({"wait": wait, **query}))
     r = c.getresponse(); return r.status, json.load(r)
 
@@ -598,9 +687,14 @@ def reach_phone(path, text, who, wait=0, choices=()):
     """Ask or tell the person. Returns what the server says, for example {"answer": "yes"}. Everything that goes wrong is an error, never a yes."""
     if not any(subscription(d).exists() for d in load()["devices"].values()):
         print("No phone has notifications on yet, so only an open page shows this. See the setup page of your phone.", file=sys.stderr)
-    try: status, d = ask(path, wait, text=text, choices=json.dumps(choices), **{"from": who})
+    hub = load().get("hub", False)
+    if hub:                                                      # the same rules and the same words, whoever carries the question
+        try: text, who, choices = read_question(text, who, json.dumps(choices))
+        except ValueError as e: raise SystemExit(str(e))
+        wait = max(1, min(wait, MAX_ASK_WAIT)) if path == "/ask" else 0
+    try: status, d = ask(path, wait, hub, text=text, choices=json.dumps(choices), **{"from": who})
     except (OSError, ValueError, http.client.HTTPException): raise SystemExit("Lost the connection to pingthrough. This is not a yes.")
-    if status != 200: raise SystemExit(d["error"])
+    if status != 200: raise SystemExit(f"{MAX_OPEN} questions are open already" if status == 429 else d["error"])
     return d
 
 
@@ -624,33 +718,48 @@ def tailscale_address(port):
     return f"https://{name}" + ("" if port == "443" else f":{port}")
 
 
-def start_service(listen):
-    run = [sys.executable, str(Path(__file__).resolve()), "serve"] + (["--listen", listen] if listen else [])
-    if sys.platform == "darwin":
+# A second home is a second pingthrough, with services of its own.
+SERVICE = "pingthrough" + (f"-{digest(str(HOME.absolute()))[:8]}" if "PINGTHROUGH_HOME" in os.environ else "")
+MAC = sys.platform == "darwin"
+
+
+def service_file(name): return Path.home() / (f"Library/LaunchAgents/io.github.wicolian.{name}.plist" if MAC else f".config/systemd/user/{name}.service")
+
+
+def restart(name):
+    if MAC: sh("launchctl", "unload", str(service_file(name))); return sh("launchctl", "load", str(service_file(name))).returncode == 0
+    sh("systemctl", "--user", "daemon-reload"); sh("systemctl", "--user", "enable", name)
+    return sh("systemctl", "--user", "restart", name).returncode == 0
+
+
+def supervise(name, about, run, env, door):
+    """Keeps a program running, now and after a restart of the machine. Returns when its door is open."""
+    file, by_hand = service_file(name), " ".join([f"{k}={shlex.quote(v)}" for k, v in env.items()] + run)
+    if not shutil.which("launchctl" if MAC else "systemctl"): raise SystemExit("Could not start a background service here. Keep this running yourself:\n  " + by_hand)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    if MAC:
         import plistlib
-        plist = Path.home() / "Library/LaunchAgents/io.github.wicolian.pingthrough.plist"
-        plist.parent.mkdir(parents=True, exist_ok=True)
-        plist.write_bytes(plistlib.dumps({"Label": plist.stem, "ProgramArguments": run, "RunAtLoad": True, "KeepAlive": True}))
-        sh("launchctl", "unload", str(plist)); ok = sh("launchctl", "load", str(plist)).returncode == 0
-    elif shutil.which("systemctl"):
-        unit = Path.home() / ".config/systemd/user/pingthrough.service"
-        unit.parent.mkdir(parents=True, exist_ok=True)
-        unit.write_text("[Unit]\nDescription=pingthrough: phone codes for this user's agents\n[Service]\nExecStart="
-                        + " ".join(f'"{a}"' for a in run) + "\nRestart=always\nLimitCORE=0\n[Install]\nWantedBy=default.target\n")
-        sh("systemctl", "--user", "daemon-reload"); sh("systemctl", "--user", "enable", "pingthrough")
-        ok = sh("systemctl", "--user", "restart", "pingthrough").returncode == 0
-        if ok and "Linger=yes" not in sh("loginctl", "show-user", str(os.getuid()), "-p", "Linger").stdout:
-            print("To keep it running when you are logged out:  sudo loginctl enable-linger $USER")
-    else: ok = False
-    if not ok: raise SystemExit("Could not start a background service here. Keep this running yourself:\n  " + " ".join(run))
-    for _ in range(50):
-        if (RUN / "in.sock").exists(): return
+        file.write_bytes(plistlib.dumps({"Label": file.stem, "ProgramArguments": run, "RunAtLoad": True, "KeepAlive": True, **({"EnvironmentVariables": env} if env else {})}))
+    else:
+        quoted = lambda a: '"' + a.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%") + '"'
+        file.write_text(f"[Unit]\nDescription={about}\n[Service]\n" + "".join(f"Environment={quoted(f'{k}={v}')}\n" for k, v in env.items())
+                        + "ExecStart=" + " ".join(quoted(a).replace("$", "$$") for a in run) + "\nRestart=always\nLimitCORE=0\n[Install]\nWantedBy=default.target\n")
+    if not restart(name): raise SystemExit("Could not start a background service here. Keep this running yourself:\n  " + by_hand)
+    for _ in range(100):
+        if answers(door): return
         time.sleep(0.1)
-    raise SystemExit("The service did not start. Look at: journalctl --user -u pingthrough")
+    raise SystemExit("The service did not start." + ("" if MAC else f" Look at: journalctl --user -u {name}"))
+
+
+def start_service(listen):
+    supervise(SERVICE, "pingthrough: phone codes for this user's agents", [sys.executable, str(Path(__file__).resolve()), "serve"] + (["--listen", listen] if listen else []),
+              {"PINGTHROUGH_HOME": str(HOME.absolute())} if "PINGTHROUGH_HOME" in os.environ else {}, RUN / "in.sock")
+    if not MAC and "Linger=yes" not in sh("loginctl", "show-user", str(os.getuid()), "-p", "Linger").stdout:
+        print("To keep it running when you are logged out:  sudo loginctl enable-linger $USER")
 
 
 def setup(port, url, listen):
-    config = load()
+    config = load(); failed = None
     if url and not url.startswith("https://"): raise SystemExit("The address must start with https://")
     start_service(listen or ("127.0.0.1:8795" if url else None))
     config["url"] = (url or tailscale_address(port) or "").rstrip("/")
@@ -658,7 +767,91 @@ def setup(port, url, listen):
         raise SystemExit("Your phone needs an https address for this machine. Two ways:\n"
                          "  1. Install Tailscale here and on the phone, then run `pingthrough setup` again (private, easiest).\n"
                          "  2. Point your own https proxy or tunnel at 127.0.0.1:8795, then `pingthrough setup --url https://YOUR.HOST`.")
-    save(config); print(f"Running at {config['url']}\nNow add your phone:  pingthrough add iphone")
+    save(config); print(f"Running at {config['url']}")
+    if config.get("hub") is False: print("The hub is off, as you left it. To turn it on:  pingthrough hub on")
+    elif config.get("hub") or find_hub(config):
+        try: hub_on()
+        except SystemExit as e: failed = e
+    else: print(f"For topics, delivery receipts and live streams too, add the hub program:  {HUB_HELP}")
+    print("Now add your phone:  pingthrough add iphone")
+    if failed: raise SystemExit(f"\nThe hub is not on yet: {failed}")
+
+
+def find_hub(config):
+    """The hub program, from PINGTHROUGH_HUB_BIN, the PATH or the last time. None if there is none."""
+    named = os.environ.get("PINGTHROUGH_HUB_BIN"); found = shutil.which(named or "pingthrough-hub") or (not named and shutil.which(config.get("hub_program", "")))
+    if named and not found: raise SystemExit(f"PINGTHROUGH_HUB_BIN is not a program: {named}")
+    return str(Path(found).absolute()) if found else None
+
+
+def hub_env(): return {**{k: v for k, v in os.environ.items() if not k.startswith("PINGTHROUGH_HUB_")}, "PINGTHROUGH_HUB_HOME": str(HUB)}
+
+
+def hub_on():
+    """Same address, same phones, same notifications. If anything fails, everything stays as it was."""
+    config = load(); program, name, was_on = find_hub(config), SERVICE + "-hub", bool(config.get("hub"))
+    if not program: raise SystemExit(f"The hub program is not on this machine yet. How to add it:  {HUB_HELP}")
+    if not config["url"]: raise SystemExit("Run `pingthrough setup` first.")
+    here = ask("/health")[1]
+    if "open" not in here:                                       # it was updated on disk, but the old one still runs
+        if not service_file(SERVICE).exists() or not restart(SERVICE): raise SystemExit("pingthrough still runs from before its update. Stop it, start it again, then run this again.")
+        for _ in range(100):
+            if answers(RUN / "in.sock"): break
+            time.sleep(0.1)
+    elif here["open"] and not was_on: raise SystemExit("A question is open on your phone. Answer it first, then run this again.")
+    if (file := service_file(name)).exists() and str(HUB) not in file.read_text(): raise SystemExit(f"There is another service named {name}, which this did not make. Remove it first:  {file}")
+    for folder in (HUB, PUSH): folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if not (HUB / "push").is_symlink():                          # one key and one list of phones to wake, so no phone has to turn notifications on again
+        try: (HUB / "push").symlink_to("../push")
+        except FileExistsError: raise SystemExit(f"{HUB / 'push'} holds notification keys of its own. Move it away first.")
+    with contextlib.suppress(OSError, subprocess.SubprocessError): push_key()                # without openssl the hub makes the key
+    with alone(HUB / "config.lock"):                             # the hub's own commands take this lock too
+        try: settings = json.loads((HUB / "config.json").read_text())
+        except FileNotFoundError: settings = {}
+        at = urllib.parse.urlsplit(config["url"]); port = f":{at.port}" if at.port not in (None, 443) else ""
+        save({"listen": "127.0.0.1:0", **settings, "url": f"https://{at.hostname}{port}", "devices_file": str(CONFIG.absolute())}, HUB / "config.json")      # as a browser writes it
+    try:
+        if subprocess.run([program, "--version"], env=hub_env(), capture_output=True, timeout=20).returncode: raise OSError
+    except (OSError, subprocess.SubprocessError): raise SystemExit(f"This program does not run here: {program}")
+    if file.exists() or not answers(HUB / "run/in.sock"):        # or somebody keeps it running without a service
+        try: supervise(name, "pingthrough hub: topics, receipts and streams", [program, "serve"], {"PINGTHROUGH_HUB_HOME": str(HUB)}, HUB / "run/in.sock")
+        except SystemExit:
+            if not was_on: stop(name)
+            raise
+    config = load(); config["hub"], config["hub_program"] = True, program; save(config)
+    print("The hub is on, at the same address. Your phones need nothing new.")
+
+
+def stop(name):
+    file = service_file(name)
+    if not file.exists(): return
+    if MAC: sh("launchctl", "unload", str(file)); file.unlink()
+    else: sh("systemctl", "--user", "disable", "--now", name); file.unlink(); sh("systemctl", "--user", "daemon-reload"); sh("systemctl", "--user", "reset-failed", name)
+
+
+def hub_off():
+    config = load()
+    if not config.get("hub"): return print("The hub is off already.")
+    config["hub"] = False; save(config); stop(SERVICE + "-hub")     # first the switch: from here on, questions stay here
+    print(f"The hub is off, and pingthrough does everything itself again. Topics, messages and tokens are kept in {HUB} for the next `pingthrough hub on`.")
+    if answers(HUB / "run/in.sock"): print("The hub program still runs, because it was not started as a service. You can stop it.")
+
+
+def hub_words(config):
+    if not config.get("hub"): return "off. For topics, delivery receipts and live streams:  pingthrough hub on"
+    return "on" if answers(HUB / "run/in.sock") else "on, but it is not running, so agents cannot ask you anything. Start it:  pingthrough hub on"
+
+
+def hub_program():
+    if (config := load()).get("hub"): return config["hub_program"]
+    raise SystemExit("That needs the hub. Turn it on:  pingthrough hub on")
+
+
+def run_hub(args):
+    """The hub's own commands, under this name."""
+    program = hub_program(); sys.stdout.flush()
+    try: os.execve(program, [program, *args], hub_env())
+    except OSError: raise SystemExit(f"The hub program is gone: {program}. Put it back, or run `pingthrough hub off`.")
 
 
 def add(name):
@@ -870,7 +1063,13 @@ def call_tool(name, a):
     return f"no tool named {name}", True
 
 
+def hub_mcp(line):
+    """What the hub's own MCP server says to this one message."""
+    return json.loads(subprocess.run([hub_program(), "mcp"], env=hub_env(), input=line.strip() + "\n", stdout=subprocess.PIPE, text=True).stdout)["result"]
+
+
 def mcp():
+    ours = [t["name"] for t in TOOLS]
     for line in sys.stdin:
         if not line.strip(): continue
         m = json.loads(line); method, params = m.get("method"), m.get("params") or {}
@@ -880,11 +1079,16 @@ def mcp():
             out["result"] = {"protocolVersion": params.get("protocolVersion", "2025-06-18"), "capabilities": {"tools": {}},
                              "serverInfo": {"name": "pingthrough", "version": __version__}}
         elif method == "ping": out["result"] = {}
-        elif method == "tools/list": out["result"] = {"tools": TOOLS}
+        elif method == "tools/list":
+            more = []
+            if load().get("hub"):
+                with contextlib.suppress(Exception): more = [t for t in hub_mcp(line)["tools"] if t["name"] not in ours]
+            out["result"] = {"tools": TOOLS + more}
         elif method == "tools/call":
-            try: text, bad = call_tool(params.get("name"), params.get("arguments") or {})
-            except (SystemExit, Exception) as e: text, bad = str(e), True
-            out["result"] = {"content": [{"type": "text", "text": text}], "isError": bad}
+            try:
+                if params.get("name") not in ours and load().get("hub"): out["result"] = hub_mcp(line)
+                else: text, bad = call_tool(params.get("name"), params.get("arguments") or {}); out["result"] = {"content": [{"type": "text", "text": text}], "isError": bad}
+            except (SystemExit, Exception) as e: out["result"] = {"content": [{"type": "text", "text": str(e)}], "isError": True}
         else: out["error"] = {"code": -32601, "message": f"unknown method {method}"}
         print(json.dumps(out), flush=True)
 
@@ -938,9 +1142,11 @@ def main():
         since, wait = option(args, "--since", 600), float(option(args, "--wait", 0))
         if load()["keep"] != "all": print("Only sign-in codes are kept now. To keep notifications too: pingthrough keep all", file=sys.stderr)
         print(json.dumps(ask("/inbox", wait, words=" ".join(args), since=since)[1], indent=1, ensure_ascii=False))
+    elif command == "hub" and args in ([], ["on"], ["off"]): {"on": hub_on, "off": hub_off}[args[0]]() if args else print("Hub:", hub_words(load()))
+    elif command in HUB_COMMANDS: run_hub([command, *args])
     elif command == "status":
         config = load(); ask("/health")
-        print(f"Running at {config['url'] or '(no address yet)'}\nPhones: {', '.join(config['devices']) or 'none'}\nKeeps: {config['keep']}")
+        print(f"Running at {config['url'] or '(no address yet)'}\nPhones: {', '.join(config['devices']) or 'none'}\nKeeps: {config['keep']}\nHub: {hub_words(config)}")
     elif command in ("version", "--version"): print(__version__)
     else: raise SystemExit(__doc__)
 
