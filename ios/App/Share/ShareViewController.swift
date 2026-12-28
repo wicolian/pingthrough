@@ -42,6 +42,7 @@ private struct ShareScreen: View {
             VStack(spacing: 0) {
                 if model.state == .stopped(.unreachable) { Button("Try again") { Task { await model.send() } }.buttonStyle(.main); Button("Close", action: close).buttonStyle(.plainText) }
                 else if model.state == .stopped(.paused) { Button("Turn on and send") { Phone.paused = false; Task { await model.send() } }.buttonStyle(.main); Button("Close", action: close).buttonStyle(.plainText) }
+                else if model.state.stage < 3 { Button("Close", action: close).buttonStyle(.plainText) }
                 else { Button("Done", action: close).buttonStyle(.main) }
             }
             .padding(.horizontal, 24).padding(.vertical, 10)

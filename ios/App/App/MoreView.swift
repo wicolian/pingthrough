@@ -16,6 +16,9 @@ struct MoreView: View {
                     go(.lockScreen, .symbol("lock.iphone"), "Questions on the lock screen", "With the web app, on your Home Screen")
                     if !model.paused { Button { model.pause(true); model.pages = [] } label: { Row(icon: .symbol("pause"), title: "Pause", detail: "Nothing leaves this phone") }.buttonStyle(.plain) }
                     Button { asking = true } label: { Row(icon: .symbol("xmark"), title: "Disconnect", detail: "This phone forgets \(model.name)") }.buttonStyle(.plain)
+                        .confirmationDialog("Disconnect from \(model.name)?", isPresented: $asking, titleVisibility: .visible) {
+                            Button("Disconnect", role: .destructive) { model.disconnect() }
+                        } message: { Text("This phone stops sending and forgets the link. To cut it off on the server too, run pingthrough remove there.") }
                     VStack(alignment: .leading, spacing: 10) {
                         Text("What this app cannot do").onest(16.5, 600)
                         Text("iPhone lets no app read your texts or the notifications of other apps. Only your own Shortcuts automation can hand them over.")
@@ -26,9 +29,6 @@ struct MoreView: View {
                 }.padding(.top, 24)
             }
         }
-        .confirmationDialog("Disconnect from \(model.name)?", isPresented: $asking, titleVisibility: .visible) {
-            Button("Disconnect", role: .destructive) { model.disconnect() }
-        } message: { Text("This phone stops sending and forgets the link. To cut it off on the server too, run pingthrough remove there.") }
     }
 
     private var title: String {
