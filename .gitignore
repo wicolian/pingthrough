@@ -12,3 +12,4 @@ local.properties
 .DS_Store
 ios/unsigned/
 uv.lock
+android/.kotlin/
