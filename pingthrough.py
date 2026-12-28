@@ -38,12 +38,12 @@ PRIVATE = re.compile(
     r"""\b(\w*bank\w*|debit\w*|credit\s*card|card\s*(ending|no|number)|cvv|cvc|m?pin|iban|sepa|a/c|acct|
     txn|transaction|payment|pay(ing|ee)?|transfer|withdraw\w*|deposit|beneficiary|purchase|wallet|loan|emi|
     demat|mutual\s*fund|broker\w*|crypto\w*|bitcoin|
-    paypal|venmo|zelle|cash\s*app|revolut|monzo|n26|wise|klarna|chase|wells\s*fargo|citi\w*|amex|american\s*express|
+    stripe|mercury|brex|paypal|venmo|zelle|cash\s*app|revolut|monzo|n26|wise|klarna|chase|wells\s*fargo|citi\w*|amex|american\s*express|
     capital\s*one|barclays\w*|hsbc|lloyds|natwest|santander|coinbase|binance|kraken|metamask|robinhood|fidelity|schwab|
     upi|neft|imps|rtgs|hdfc\w*|icici\w*|sbi\w*|axis\w*|kotak\w*|idfc\w*|indus\w*|canara\w*|yesb\w*|rbl\w*|
     paytm\w*|phonepe|gpay|google\s*pay|apple\s*pay|razorpay|cred|slice|jupiter|groww|zerodha|kite|upstox|cdsl\w*|nsdl\w*|
     aadhaa?r|uidai|digilocker|e-?sign|e-?verif\w*|income\s*tax|itd\w*|e-?filing|tax\w*|irs|hmrc|
-    ssn|social\s*security|national\s*insurance|passport|id\.me|
+    gov\.uk|login\.gov|ssn|social\s*security|national\s*insurance|passport|id\.me|
     (rs|inr|usd|eur|gbp)\.?\s*\d[\d,.]*|inr|rupees|dollars|euros)\b|[₹$£€¥]\s?\d|\d\s?[₹£€]""", re.I | re.X)
 WORD = re.compile(r"\b(otp|code|passcode|one[\s-]?time|verification|verify|2fa|log[\s-]?in|sign[\s-]?in)\b", re.I)
 STATED = re.compile(r"\b(?:code|otp)\s*(?:is|:)\s*((?=[a-z]*\d)[a-z0-9]{5,8})\b", re.I)

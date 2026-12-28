@@ -28,7 +28,8 @@ PRIVATE = [
     "123456 is OTP for txn of INR 4,500 at AMAZON on HDFC Bank card ending 1234", "Your Aadhaar OTP is 991203 - UIDAI",
     "OTP for UPI registration is 445566", "Use 338812 to login to SBI NetBanking", "554433 is your OTP to log in to Groww",
     "OTP for e-verify of your Income Tax Return is 112233", "Your OTP is 445511 to pay Rs.500", "Chase: your one-time code is 118822",
-    "PayPal: 662211 is your security code", "Your HMRC access code is 551144", "Your ID.me code is 771166", "Coinbase code 991188", "Code 4411 for your €20 order",
+    "PayPal: 662211 is your security code", "Your HMRC access code is 551144", "Your ID.me code is 771166", "Coinbase code 991188", "GOV.UK One Login: your code is 220011",
+    "Your Mercury code is 220012", "Stripe verification code: 220013", "Code 4411 for your €20 order",
 ]
 
 
