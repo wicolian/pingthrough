@@ -165,7 +165,35 @@ pub fn receipt(db: &Connection, id: &str) -> V {
     }
     r
 }
-pub fn ack(db: &Connection, v: &V, hash: &str, who: &str) -> Result<bool> {
+// Reserve stream space before committing, then replay the original targeted
+// message through the normal visibility filter. Never wake phones on closure.
+fn close_receipt(h: &Hub, db: &Connection, r: &V, message: Option<&V>) -> Result<()> {
+    let event = if let Some(v) = message
+        && h.events.receiver_count() > 0
+    {
+        let space = stream::reserve(v, v.to_string().len())?;
+        Some(Arc::new((v.clone(), space)))
+    } else {
+        None
+    };
+    store::put(
+        db,
+        s(r, "_app"),
+        &format!("receipt:{}", s(r, "receipt")),
+        r,
+        now() + 604800,
+    )?;
+    h.alerts
+        .lock()
+        .unwrap()
+        .retain(|_, (v, _)| v["id"] != r["_message"]);
+    if let Some(event) = event {
+        let _ = h.events.send(event);
+    }
+    Ok(())
+}
+
+pub fn ack(h: &Hub, db: &Connection, v: &V, hash: &str, who: &str) -> Result<bool> {
     let id = s(v, "receipt");
     let mut r = receipt(db, id);
     if r["expired"] != 0 || r["acknowledged"] != 0 {
@@ -175,13 +203,7 @@ pub fn ack(db: &Connection, v: &V, hash: &str, who: &str) -> Result<bool> {
     r["acknowledged_at"] = json!(now());
     r["acknowledged_by"] = v["_devices"][hash].clone();
     r["acknowledged_by_device"] = json!(who);
-    store::put(
-        db,
-        s(&r, "_app"),
-        &format!("receipt:{id}"),
-        &r,
-        now() + 604800,
-    )?;
+    close_receipt(h, db, &r, Some(v))?;
     Ok(true)
 }
 fn all_receipts(db: &Connection) -> Result<Vec<String>> {
@@ -252,7 +274,7 @@ fn save_retry(db: &Connection, key: &str, r: &V) -> Result<bool> {
         Err(e) => Err(e),
     }
 }
-fn receipts(db: &Connection, route: &str, post: bool, app: &str) -> Result<V> {
+fn receipts(h: &Hub, db: &Connection, route: &str, post: bool, app: &str) -> Result<V> {
     let parts: Vec<_> = route.split('/').collect();
     let ids = match parts.as_slice() {
         ["receipts", id] if !post => vec![id.to_string()],
@@ -275,14 +297,11 @@ fn receipts(db: &Connection, route: &str, post: bool, app: &str) -> Result<V> {
         if !post {
             return Ok(store::public(r));
         }
-        r["expired"] = json!(1);
-        store::put(
-            db,
-            s(&r, "_app"),
-            &format!("receipt:{id}"),
-            &r,
-            now() + 604800,
-        )?;
+        if r["expired"] == 0 {
+            let message = store::message(db, s(&r, "_message")).ok();
+            r["expired"] = json!(1);
+            close_receipt(h, db, &r, message.as_ref())?;
+        }
     }
     Ok(json!({}))
 }
@@ -369,7 +388,7 @@ fn dispatch(
         _ if route == "groups" || route.starts_with("groups/") => {
             return groups(&db, app, route, post, q);
         }
-        _ if route.starts_with("receipts/") => return receipts(&db, route, post, app),
+        _ if route.starts_with("receipts/") => return receipts(h, &db, route, post, app),
         _ => {}
     }
     ensure!(post, "method");

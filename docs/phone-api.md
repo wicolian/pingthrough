@@ -25,6 +25,28 @@ redirects and non-HTTPS schemes. Do not automatically fetch remote content. For 
 use GET file/{id} under this pairing. Mute affects alerts only. High and emergency bypass quiet hours.
 Push contains no payload. Refresh both feed and /now after wakeup.
 
+## Emergency receipts
+
+On both the phone feed and live stream, an emergency message includes a receipt object.
+
+```json
+{"receipt":{"id":"receipt-id","acknowledged":false,"expired":false,"by":""}}
+```
+
+Use the **message ID** for POST ack. When a target phone acknowledges, all targeted
+phones receive the same message ID and original time on their open streams, with
+acknowledged set to true and by set to the acknowledging device name. A cancellation
+by receipt or tag sets expired to true. These updates do not trigger push notifications.
+Replace the existing row by message ID. Close the alarm when either flag is true.
+The by field is empty until acknowledgement. Other phones cannot see the message
+or its receipt.
+
+While an alarm is open, refresh GET feed?since=TIME with Unix seconds at or before
+the original message time. The lower time bound is inclusive and returns the current
+receipt, including natural expiry. A message ID cursor is exclusive and may skip changes
+to the same ID. The Pushover application API still returns a receipt ID string when
+sending and numeric flags on receipt lookup.
+
 ## Existing decisions
 
 GET now keeps the original questions and recent arrays. Only questions can be answered.

@@ -65,12 +65,18 @@ pub fn visible(hash: &str, v: &V) -> bool {
 }
 pub fn item(h: &Hub, hash: &str, v: V) -> V {
     let mut v = store::public(v);
-    v["read"] = json!(
-        store::get(
-            &h.db.lock().unwrap(),
-            &format!("read:{hash}:{}", s(&v, "id"))
-        ) == true
-    );
+    let db = h.db.lock().unwrap();
+    v["read"] = json!(store::get(&db, &format!("read:{hash}:{}", s(&v, "id"))) == true);
+    if let Some(id) = v["receipt"].as_str() {
+        let receipt = pushover::receipt(&db, id);
+        // A missing receipt must never reopen an expired alarm.
+        v["receipt"] = json!({
+            "id": id,
+            "acknowledged": receipt["acknowledged"] == 1,
+            "expired": receipt["expired"] != 0,
+            "by": s(&receipt, "acknowledged_by_device"),
+        });
+    }
     match s(&v, "event") {
         "message_clear" => v["event"] = json!("clear"),
         "message_delete" => v["event"] = json!("delete"),
@@ -178,7 +184,7 @@ fn update(h: &Hub, hash: &str, who: &str, op: &str, d: &V) -> Result<Response> {
                 )?;
             }
             "ack" => {
-                if !pushover::ack(&db, &v, hash, who)? {
+                if !pushover::ack(h, &db, &v, hash, who)? {
                     return Ok(err(409, "receipt closed"));
                 }
             }
@@ -274,6 +280,12 @@ pub async fn handle(State(h): State<Hub>, req: Request) -> Response {
             }
             json(json!({"ok":true}))
         }
-        _ => update(&h, &hash, &who, &op, &d).unwrap_or_else(|_| err(400, "invalid operation")),
+        _ => update(&h, &hash, &who, &op, &d).unwrap_or_else(|e| {
+            if e.is::<limits::Capacity>() {
+                err(429, "capacity reached")
+            } else {
+                err(400, "invalid operation")
+            }
+        }),
     }
 }

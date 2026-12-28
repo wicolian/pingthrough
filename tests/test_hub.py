@@ -253,6 +253,40 @@ class Hub(unittest.TestCase):
         self.assertEqual(self.tap("topics", topic="pushover", mute=False, quiet=["22:00","07:00"]), 200)
         self.assertEqual(self.http(f"/p/{self.token}/topics")[1]["topics"][0]["quiet"], ["22:00","07:00"])
 
+    def test_ack_refreshes_only_the_target_phones_stream_and_timestamp_feed(self):
+        second = self.cli("add", "tablet").split("/y/")[1].split("/")[0]
+        third = self.cli("add", "other").split("/y/")[1].split("/")[0]
+        app = self.cli("app")
+        user = self.cli("recipient", "iphone", "tablet")
+
+        def stream(token):
+            response = urllib.request.urlopen(self.address + f"/p/{token}/stream", timeout=5)
+            self.addCleanup(response.close)
+            self.assertEqual(json.loads(response.readline())["event"], "open")
+            return response
+
+        tablet, other = stream(second), stream(third)
+        data = dict(token=app, user=user, message="Job stopped", priority=2, retry=30, expire=300)
+        receipt = json.loads(self.request("/1/messages.json", data))["receipt"]
+        alarm = json.loads(tablet.readline())
+        self.assertEqual(self.tap("ack", id=alarm["id"]), 200)
+
+        # An event sent to all phones establishes the end of the observation window.
+        marker = json.loads(self.cli("publish", "build", "Window closed"))
+        changed = json.loads(tablet.readline())
+        self.assertEqual(changed["id"], alarm["id"])
+        self.assertEqual(alarm["receipt"], dict(id=receipt, acknowledged=False, expired=False, by=""))
+        closed = dict(id=receipt, acknowledged=True, expired=False, by="iphone")
+        self.assertEqual(changed, {**alarm, "receipt": closed})
+        self.assertEqual(json.loads(other.readline())["id"], marker["id"])
+
+        since = alarm["time"]
+        for token in (self.token, second):
+            messages = self.http(f"/p/{token}/feed?since={since}")[1]["messages"]
+            self.assertEqual([m["receipt"] for m in messages if m["id"] == alarm["id"]], [closed])
+        others = self.http(f"/p/{third}/feed?since={since}")[1]["messages"]
+        self.assertEqual([m["id"] for m in others], [marker["id"]])
+
     def test_shared_pairing_is_read_only_and_revocable(self):
         path = Path(self.home.name, "config.json")
         shared = path.with_name("pairing.json")
