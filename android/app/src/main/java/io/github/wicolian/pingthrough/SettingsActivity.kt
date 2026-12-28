@@ -57,6 +57,10 @@ class SettingsActivity : Activity() {
             state = if (all) null else getString(R.string.off),
             button = if (all) Act(getString(R.string.choose_apps)) { startActivity(Intent(this, AppsActivity::class.java)) } else null,
         )
+        if (Hub.hasFeed) row(
+            list, symbol(R.drawable.ic_moon), getString(R.string.ring_row), getString(R.string.ring_row_text),
+            button = Act(getString(R.string.choose)) { startActivity(Intent(this, TopicsActivity::class.java)) },
+        )
         row(list, symbol(R.drawable.ic_lock), getString(R.string.stays_title), getString(R.string.stays_text), state = getString(R.string.always))
 
         words(list, getString(R.string.allowed_section), section = true)
@@ -91,6 +95,7 @@ class SettingsActivity : Activity() {
             .setMessage(R.string.unpair_text)
             .setPositiveButton(R.string.unpair) { _, _ ->
                 store.unpair()
+                Hub.forget(this)
                 ForwardService.sync(this)
                 finish()
             }

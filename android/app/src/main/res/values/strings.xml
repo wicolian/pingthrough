@@ -216,6 +216,50 @@
     <string name="account_same_name">Another account with this name is there</string>
     <string name="account_other">Your server did not take it</string>
 
+    <!-- Messages, questions and alarms from agents -->
+    <string name="home_quiet">All quiet. Codes go to %1$s.</string>
+    <string name="asks">%1$s asks</string>
+    <string name="yes">Yes</string>
+    <string name="no">No</string>
+    <string name="none_of_these">None of these</string>
+    <string name="no_means_no">No answer means no.</string>
+    <string name="answer_now">Answer</string>
+    <string name="answer_not_sent">No connection, so your answer did not arrive. Try again.</string>
+    <string name="answer_late">Too late. The time was over, or somebody answered already.</string>
+    <string name="answered">Answered: %1$s</string>
+    <string name="answered_yes">Answered yes</string>
+    <string name="answered_no">Answered no</string>
+    <string name="not_answered">Nobody answered</string>
+    <string name="minutes_left">%1$d min left</string>
+    <string name="seconds_left">%1$d s left</string>
+    <string name="an_agent">An agent</string>
+    <string name="to_this_phone">To this phone</string>
+    <string name="since">since %1$s</string>
+    <string name="alarm_rings">This rings until you take it.</string>
+    <string name="alarm_take">I have it</string>
+    <string name="alarm_quiet">Quiet for an hour</string>
+    <string name="alarm_not_taken">No connection, so it may ring again. Try once more.</string>
+    <string name="no_connection">Your server did not answer. Try again.</string>
+    <string name="open_link">Open %1$s</string>
+    <string name="save_file">Save %1$s</string>
+    <string name="ring_row">Who may ring this phone?</string>
+    <string name="ring_row_text">Always, in the daytime, or never</string>
+    <string name="choose">Choose</string>
+    <string name="ring_title">Who may ring this phone?</string>
+    <string name="daytime">Daytime</string>
+    <string name="silent">Silent</string>
+    <string name="always_text">Even at night</string>
+    <string name="daytime_text">From %1$s to %2$s</string>
+    <string name="silent_text">Only shows up in the app</string>
+    <string name="ring_note">Urgent messages ring at night too, unless you choose Silent. Questions always ring, because somebody is waiting.</string>
+    <string name="ring_empty">Nobody has sent a message yet. Whoever does shows up here.</string>
+    <string name="channel_questions">Questions</string>
+    <string name="channel_messages">Messages</string>
+    <string name="channel_quiet">Quiet messages</string>
+    <string name="channel_alarms">Alarms</string>
+    <string name="listening_title">Listening</string>
+    <string name="listening_text">Codes are not sent. Questions and messages still come.</string>
+
     <!-- The notification while it sends -->
     <string name="channel">Sending to your server</string>
     <string name="sending_to">Sending to %1$s</string>

@@ -80,6 +80,7 @@ class PairActivity : Activity() {
                     problem = error
                     return@runOnUiThread draw()
                 }
+                Hub.forget(this)
                 Store(this).pair(link, keepsAll)
                 ForwardService.sync(this)
                 startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))

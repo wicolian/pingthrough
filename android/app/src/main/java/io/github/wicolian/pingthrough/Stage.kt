@@ -35,6 +35,8 @@ enum class Picture(val id: Int, val lift: Int, val top: Int, val bottom: Int = 3
     PAUSED(R.drawable.tube_paused, 34, 80),
     MANY(R.drawable.tube_many, 0, 80),
     IN(R.drawable.tube_in, 0, 180, 380),
+    GATE(R.drawable.tube_gate, 0, 112),
+    ALARM(R.drawable.tube_alarm, 0, 80),
     PEEK(R.drawable.tube_peek, 150, 200),
 }
 
@@ -75,7 +77,9 @@ class Stage(context: Context, attributes: AttributeSet?) : LinearLayout(context,
         now = load(next.id)
         blend = 1f
         val skyBefore = sky
-        val skyNext = context.getColor(if (next == Picture.PAUSED) R.color.sky_paused else R.color.sky)
+        val skyNext = context.getColor(
+            when (next) { Picture.PAUSED -> R.color.sky_paused; Picture.ALARM -> R.color.alarm; else -> R.color.sky },
+        )
         if (first || !ValueAnimator.areAnimatorsEnabled()) {
             before = null
             setSky(skyNext)

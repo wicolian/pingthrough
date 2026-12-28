@@ -10,17 +10,21 @@ import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Telephony
 import android.text.Editable
 import android.text.SpannableString
 import android.text.TextPaint
+import android.text.TextUtils
 import android.text.TextWatcher
 import android.text.format.DateUtils
 import android.text.style.MetricAffectingSpan
 import android.view.HapticFeedbackConstants
+import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
+import android.widget.Toast
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import java.io.IOException
@@ -52,6 +56,17 @@ class MainActivity : Activity() {
     /** The time of the newest line that was on the screen, so that the capsule moves once for each code. */
     private var newest = 0L
 
+    /** Questions that the person put aside with the back gesture. They stay in the list at home. */
+    private val later = HashSet<String>()
+
+    /** The question on the screen, and since when. A tap that was meant for the one before must not answer it. */
+    private var asked: String? = null
+    private var askedAt = 0L
+    private var answering = false
+    private var hubProblem: String? = null
+    private val onHub = { draw() }
+    private val tick = Tick(::draw)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         refused = savedInstanceState?.getString("refused")?.let(Need::valueOf)
@@ -81,12 +96,15 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         if (store.setUp && test != Test.SENDING) test = Test.NONE
         focus = intent.getStringExtra("need")?.let(Need::valueOf)
+        intent.getStringExtra("id")?.let(later::remove)
     }
 
     override fun onResume() {
         super.onResume()
         store.prefs.registerOnSharedPreferenceChangeListener(onChange)
+        Hub.watch(onHub)
         ForwardService.sync(this)
+        Hub.wake()
         NotificationReader.reconnectIfAllowedMore(this)
         draw()
         askServerWhatItKeeps()
@@ -94,6 +112,8 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         store.prefs.unregisterOnSharedPreferenceChangeListener(onChange)
+        Hub.unwatch(onHub)
+        tick.stop()
         super.onPause()
     }
 
@@ -129,6 +149,15 @@ class MainActivity : Activity() {
         val link = store.link
         val focused = focus?.takeIf { link != null && !Needs.has(this, it) }
         focus = focused
+        val hub = link != null && store.setUp && focused == null && test != Test.ARRIVED
+        val alarm = if (hub) Hub.alarm(this) else null
+        val question = if (hub && alarm == null) question() else null
+        if (question?.id != asked) {
+            asked = question?.id
+            askedAt = SystemClock.elapsedRealtime()
+            hubProblem = null
+        }
+        if (question != null) tick.start() else tick.stop()
         listenForBack()
         show(
             when {
@@ -136,6 +165,8 @@ class MainActivity : Activity() {
                 test == Test.ARRIVED -> arrivedPage(link)
                 focused != null -> needPage(focused, link, ::leave)
                 !store.setUp && !store.paused -> setupPage(link)
+                alarm != null -> alarmPage(alarm, hubProblem, take = { take(alarm) }, quiet = { Hub.quietForAnHour(this, alarm) })
+                question != null -> questionPage(question)
                 else -> homePage(link)
             },
         )
@@ -152,11 +183,12 @@ class MainActivity : Activity() {
 
     private fun canLeave() = when {
         store.link == null -> pasting
-        else -> focus != null || test == Test.ARRIVED && store.setUp
+        else -> focus != null || asked != null || test == Test.ARRIVED && store.setUp
     }
 
     private fun leave() {
         pasting = false
+        if (focus == null && test != Test.ARRIVED) asked?.let(later::add)
         focus = null
         if (test == Test.ARRIVED) test = Test.NONE
         draw()
@@ -231,7 +263,9 @@ class MainActivity : Activity() {
 
     private fun finishSetup() {
         test = Test.NONE
-        if (store.setUp) draw() else store.setUp = true
+        if (store.setUp) return draw()
+        store.setUp = true
+        ForwardService.sync(this)
     }
 
     /**
@@ -344,6 +378,51 @@ class MainActivity : Activity() {
         draw()
     }
 
+    // ---- what an agent asks
+
+    private fun question() = Hub.questions.firstOrNull { it.end > SystemClock.elapsedRealtime() && it.id !in later }
+
+    private fun questionPage(question: Question): Page {
+        val ready = !answering && SystemClock.elapsedRealtime() - askedAt > 700
+        if (!ready && !answering) findViewById<View>(R.id.screen).postDelayed({ if (!isDestroyed) draw() }, 750)
+        fun act(label: String, answer: String, choice: String? = null) = Act(label, ready) { answer(question, answer, choice) }
+        val several = question.choices.isNotEmpty()
+        return Page(
+            picture = Picture.GATE,
+            who = Who(senderIcon(question.from), getString(R.string.asks, question.from), timeLeft(question)),
+            title = question.text,
+            titleSize = when { question.text.length <= 60 -> 42f; question.text.length <= 140 -> 30f; else -> 21f },
+            text = getString(R.string.no_means_no),
+            problem = hubProblem,
+            choices = question.choices.map { act(it, "choice", it) },
+            equal = true,
+            left = if (several) null else act(getString(R.string.no), "no"),
+            right = if (several) null else act(getString(R.string.yes), "yes"),
+            rightFirst = true,
+            other = if (several) act(getString(R.string.none_of_these), "no") else null,
+        )
+    }
+
+    private fun answer(question: Question, answer: String, choice: String?) {
+        answering = true
+        draw()
+        Hub.answer(this, question, answer, choice) { status ->
+            answering = false
+            if (isDestroyed) return@answer
+            when (status) {
+                200 -> if (answer != "no") findViewById<Stage>(R.id.stage).post { findViewById<Stage>(R.id.stage).send(Stage.REST.toInt(), next = true) }
+                409 -> Toast.makeText(this, R.string.answer_late, Toast.LENGTH_LONG).show()
+                else -> hubProblem = getString(R.string.answer_not_sent)
+            }
+            draw()
+        }
+    }
+
+    private fun take(alarm: Message) = Hub.takeAlarm(this, alarm) { status ->
+        hubProblem = if (status == 200 || status == 409) null else getString(R.string.alarm_not_taken)
+        if (!isDestroyed) draw()
+    }
+
     // ---- home
 
     private fun homePage(link: Link): Page {
@@ -359,7 +438,7 @@ class MainActivity : Activity() {
         if (!on) missing().firstOrNull()?.let { return needPage(it, link) }
         return Page(
             picture = Picture.ON,
-            title = getString(R.string.home_on, link.name),
+            title = getString(if (store.hasHub || Hub.hasFeed) R.string.home_quiet else R.string.home_on, link.name),
             titleSize = 34f,
             problem = testProblem.takeIf { test == Test.FAILED },
             left = Act(getString(R.string.pause)) { ForwardService.setPaused(this, true) },
@@ -391,23 +470,68 @@ class MainActivity : Activity() {
                 button = Act(getString(R.string.hidden_show)) { startActivity(Intent(this, HiddenActivity::class.java)) }, loud = true,
             )
         }
-        val shown = if (wholeHistory) history else history.take(4)
+        for (question in Hub.questions) if (question.id in later && question.end > SystemClock.elapsedRealtime()) row(
+            list, senderIcon(question.from), getString(R.string.asks, question.from), question.text,
+            button = Act(getString(R.string.answer_now)) { later -= question.id; draw() }, loud = true,
+        )
+        Hub.glance?.let { (title, text, number) -> row(list, symbol(R.drawable.ic_message), title.ifEmpty { text }, if (title.isEmpty()) "" else text, time = number.ifEmpty { null }) }
+        // What came through and what agents say, newest first.
         val icons = HashMap<String, Drawable?>()
-        for (entry in shown) historyRow(list, entry, icons)
-        if (history.isEmpty()) words(list, getString(R.string.history_empty))
-        if (shown.size < history.size) {
+        val all = (history.map { it.time to { historyRow(list, it, icons) } } +
+            Hub.inbox.messages.map { it.time * 1000 to { messageRow(list, it) } } +
+            Hub.told.map { it.time * 1000 to { toldRow(list, it) } }).sortedByDescending { it.first }
+        val shown = if (wholeHistory) all else all.take(4)
+        for ((_, draw) in shown) draw()
+        if (all.isEmpty()) words(list, getString(R.string.history_empty))
+        if (shown.size < all.size) {
             val more = layoutInflater.inflate(R.layout.more, list, false) as TextView
-            more.text = getString(R.string.history_all, history.size)
+            more.text = getString(R.string.history_all, all.size)
             more.setOnClickListener { wholeHistory = true; draw() }
             list.addView(more)
         }
         words(list, getString(R.string.history_note))
     }
 
+    private fun exact(time: Long) = DateUtils.formatDateTime(this, time, DateUtils.FORMAT_SHOW_TIME or
+        if (DateUtils.isToday(time)) 0 else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
+
+    private fun messageRow(list: ViewGroup, message: Message) {
+        val name = nameOf(this, message)
+        val text = message.title.takeIf { it.isNotEmpty() && it != name } ?: message.text.ifEmpty { message.file }
+        val time = message.time * 1000
+        val row = row(
+            list, senderIcon(if (message.topic == "pushover") name else message.topic), name, text.replace('\n', ' '),
+            time = if (wholeHistory) exact(time) else ago(time), say = "$name. $text. ${exact(time)}",
+        )
+        oneLine(row)
+        if (!message.read) row.findViewById<TextView>(R.id.rowText).setTextColor(getColor(R.color.ink))
+        row.setBackgroundResource(R.drawable.button_quiet)
+        row.setOnClickListener { startActivity(Intent(this, MessageActivity::class.java).putExtra("id", message.id)) }
+    }
+
+    /** A notice, or a question that is over. */
+    private fun toldRow(list: ViewGroup, told: Told) {
+        val answer = when (told.answer) {
+            "" -> null
+            "yes" -> getString(R.string.answered_yes)
+            "no" -> getString(R.string.answered_no)
+            "choice" -> getString(R.string.answered, told.choice)
+            else -> getString(R.string.not_answered)
+        }
+        val time = told.time * 1000
+        val title = if (answer == null) told.from else told.text
+        val text = answer ?: told.text
+        val row = row(list, senderIcon(told.from), title, text, time = if (wholeHistory) exact(time) else ago(time), say = "${told.from}. $title. $text. ${exact(time)}")
+        if (!wholeHistory) oneLine(row)
+    }
+
+    private fun oneLine(row: View) {
+        for (id in listOf(R.id.rowTitle, R.id.rowText)) row.findViewById<TextView>(id).run { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+    }
+
     private fun historyRow(list: ViewGroup, entry: Entry, icons: HashMap<String, Drawable?>) {
         val held = entry.result == Result.HELD_BACK
-        val clock = DateUtils.formatDateTime(this, entry.time, DateUtils.FORMAT_SHOW_TIME or
-            if (DateUtils.isToday(entry.time)) 0 else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
+        val clock = exact(entry.time)
         val icon = if (held) symbol(R.drawable.ic_lock) else icons.getOrPut(entry.appId) { appIcon(entry.appId) } ?: symbol(R.drawable.ic_code)
         val title = if (held) getString(R.string.held_title) else entry.app
         val result = if (held) getString(R.string.held_from, entry.app) else getString(entry.result.label)

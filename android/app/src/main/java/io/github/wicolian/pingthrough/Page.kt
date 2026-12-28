@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
@@ -20,6 +21,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -29,6 +31,9 @@ import android.widget.TextView
 class Act(val label: String, val enabled: Boolean = true, val run: () -> Unit)
 
 class Note(val icon: Drawable?, val title: String, val text: String, val time: String)
+
+/** Who says this, above the sentence. */
+class Who(val icon: Drawable?, val name: String, val time: String)
 
 /** One screen: a picture, one sentence that says what is true, and one main button. The rest is there when it is needed. */
 class Page(
@@ -41,6 +46,7 @@ class Page(
     val huge: String? = null,
     val hugeSize: Int = 94,
     val note: Note? = null,
+    val who: Who? = null,
     val shots: Boolean = false,
     val command: String? = null,
     val paste: Boolean = false,
@@ -48,6 +54,11 @@ class Page(
     val main: Act? = null,
     val left: Act? = null,
     val right: Act? = null,
+    /** The right one is the main one, as in "No" and "Yes". */
+    val rightFirst: Boolean = false,
+    /** As many buttons as there are, below each other. With [equal] none of them stands out. */
+    val choices: List<Act> = emptyList(),
+    val equal: Boolean = false,
     val other: Act? = null,
     val extra: Act? = null,
     /** Step and number of steps, and what the phone is connected to. */
@@ -134,6 +145,12 @@ fun Activity.show(page: Page) {
         if (value != null && text.toString() != value.toString()) text = value // a screen reader reads out every change
     }
     val paused = page.picture == Picture.PAUSED
+    val alarm = page.picture == Picture.ALARM
+    val ink = getColor(if (alarm) R.color.alarm_ink else R.color.ink)
+    val dim = getColor(if (alarm) R.color.alarm_dim else R.color.dim)
+    for (id in listOf(R.id.title, R.id.whoName, R.id.other, R.id.extra)) findViewById<TextView>(id).setTextColor(ink)
+    for (id in listOf(R.id.text, R.id.whoTime)) findViewById<TextView>(id).setTextColor(dim)
+    darkBarIcons(alarm || resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK != Configuration.UI_MODE_NIGHT_YES)
     fun button(id: Int, act: Act?) = findViewById<TextView>(id).run {
         show(act != null)
         if (act == null) return@run
@@ -141,9 +158,14 @@ fun Activity.show(page: Page) {
         isEnabled = act.enabled
         setOnClickListener { act.run() }
         if (id == R.id.main) {
-            setBackgroundResource(if (paused && act.enabled) R.drawable.button_yellow else R.drawable.button_main)
-            setTextColor(getColor(if (paused && act.enabled) R.color.on_yellow else R.color.on_button))
+            setBackgroundResource(
+                when { alarm -> R.drawable.button_alarm; paused && act.enabled -> R.drawable.button_yellow; else -> R.drawable.button_main },
+            )
+            setTextColor(
+                getColor(when { alarm -> R.color.alarm_on_button; paused && act.enabled -> R.color.on_yellow; else -> R.color.on_button }),
+            )
         }
+        if (id == R.id.left || id == R.id.right) stand(this, out = (id == R.id.right) == page.rightFirst)
     }
     text(R.id.title, page.title)
     findViewById<TextView>(R.id.title).run {
@@ -181,6 +203,12 @@ fun Activity.show(page: Page) {
         show(page.shots)
         layoutParams.width = minOf(dp(326), resources.displayMetrics.widthPixels - 2 * resources.getDimensionPixelSize(R.dimen.side))
     }
+    findViewById<View>(R.id.who).show(page.who != null)
+    page.who?.let {
+        findViewById<ImageView>(R.id.whoIcon).setImageDrawable(it.icon)
+        text(R.id.whoName, it.name)
+        text(R.id.whoTime, it.time)
+    }
     findViewById<View>(R.id.command).show(page.command != null)
     page.command?.let { command ->
         text(R.id.commandText, command)
@@ -188,6 +216,19 @@ fun Activity.show(page: Page) {
     }
     findViewById<EditText>(R.id.paste).show(page.paste)
 
+    findViewById<LinearLayout>(R.id.choices).run {
+        show(page.choices.isNotEmpty())
+        // The same buttons stay, so that a finger or a screen reader does not lose one when only the time changed.
+        while (childCount > page.choices.size) removeViewAt(childCount - 1)
+        while (childCount < page.choices.size) layoutInflater.inflate(R.layout.choice, this)
+        page.choices.forEachIndexed { i, act ->
+            val view = getChildAt(i) as TextView
+            if (view.text.toString() != act.label) view.text = act.label
+            view.isEnabled = act.enabled
+            view.setOnClickListener { act.run() }
+            stand(view, out = i == 0 && !page.equal)
+        }
+    }
     button(R.id.main, page.main)
     button(R.id.left, page.left)
     button(R.id.right, page.right)
@@ -237,6 +278,26 @@ fun Activity.show(page: Page) {
         show(page.picture)
         requestLayout()
         invalidate()
+    }
+}
+
+/** The main button of the page, or one that stays behind it. */
+private fun Activity.stand(button: TextView, out: Boolean) {
+    button.setBackgroundResource(if (out) R.drawable.button_main else R.drawable.button_glass)
+    button.filterTouchesWhenObscured = true // another app could lie over the question
+    button.setTextColor(getColor(if (out) R.color.on_button else R.color.ink))
+}
+
+/** The red page is bright by night too, so the clock on it has to be dark. */
+private fun Activity.darkBarIcons(dark: Boolean) {
+    if (Build.VERSION.SDK_INT >= 30) {
+        val both = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        window.insetsController?.setSystemBarsAppearance(if (dark) both else 0, both)
+    } else {
+        @Suppress("DEPRECATION")
+        val both = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        @Suppress("DEPRECATION")
+        window.decorView.run { systemUiVisibility = if (dark) systemUiVisibility or both else systemUiVisibility and both.inv() }
     }
 }
 

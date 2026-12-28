@@ -26,12 +26,20 @@ class ForwardService : Service() {
         }
         // Android wants every started foreground service to show itself, even one that stops at once.
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
-        val notification = sending(this)
+        val notification = if (isOn(this)) sending(this) else paused(this, stays = true)
         if (Build.VERSION.SDK_INT >= 29) startForeground(ID, notification, type) else startForeground(ID, notification)
-        if (isOn(this)) return START_STICKY
+        if (isOn(this) || isListening(this)) {
+            if (Store(this).setUp) Hub.start(this)
+            return START_STICKY
+        }
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
         return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        Hub.stop()
+        super.onDestroy()
     }
 
     companion object {
@@ -47,6 +55,12 @@ class ForwardService : Service() {
             return store.link != null && !store.paused && Needs.canRead(context) && canShow(context)
         }
 
+        /** Questions and messages also come while no codes are sent. Nothing leaves the phone for that but its answers. */
+        private fun isListening(context: Context): Boolean {
+            val store = Store(context)
+            return store.link != null && store.setUp && store.hasHub && canShow(context)
+        }
+
         fun canShow(context: Context): Boolean {
             val manager = context.getSystemService(NotificationManager::class.java)
             makeChannel(context, manager)
@@ -57,7 +71,7 @@ class ForwardService : Service() {
         /** Starts or stops the service to match the settings. Safe to call at any time. */
         fun sync(context: Context) {
             val intent = Intent(context, ForwardService::class.java)
-            if (!isOn(context)) {
+            if (!isOn(context) && !isListening(context)) {
                 context.stopService(intent)
                 return
             }
@@ -72,7 +86,7 @@ class ForwardService : Service() {
         fun setPaused(context: Context, paused: Boolean) {
             Store(context).paused = paused
             val manager = context.getSystemService(NotificationManager::class.java)
-            if (paused && canShow(context)) manager.notify(PAUSED_ID, paused(context)) else manager.cancel(PAUSED_ID)
+            if (paused && canShow(context) && !isListening(context)) manager.notify(PAUSED_ID, paused(context)) else manager.cancel(PAUSED_ID)
             sync(context)
         }
 
@@ -92,12 +106,17 @@ class ForwardService : Service() {
                 .build()
         }
 
-        private fun paused(context: Context) = base(context)
-            .setContentTitle(context.getString(R.string.paused_title))
-            .setContentText(context.getString(R.string.paused_text))
-            .setAutoCancel(true)
-            .addAction(action(context, R.string.resume, RESUME))
-            .build()
+        /** With [stays] it is the notification of the service, which still listens for questions. */
+        private fun paused(context: Context, stays: Boolean = false): Notification {
+            val paused = Store(context).paused
+            return base(context)
+                .setContentTitle(context.getString(if (paused) R.string.paused_title else R.string.listening_title))
+                .setContentText(context.getString(if (paused) R.string.paused_text else R.string.listening_text))
+                .setAutoCancel(!stays)
+                .setOngoing(stays)
+                .apply { if (paused) addAction(action(context, R.string.resume, RESUME)) }
+                .build()
+        }
 
         private fun base(context: Context) = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)

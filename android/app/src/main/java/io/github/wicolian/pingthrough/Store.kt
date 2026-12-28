@@ -35,6 +35,37 @@ class Store(context: Context) {
         get() = prefs.getStringSet("skipped", emptySet())!!.toSet()
         set(value) = prefs.edit().putStringSet("skipped", value).apply()
 
+    /** The server has questions for this phone. Then the phone also listens while it is paused. */
+    var hasHub: Boolean
+        get() = prefs.getBoolean("hub", false)
+        set(value) = prefs.edit().putBoolean("hub", value).apply()
+
+    /** Since when a message or a notice is news: not before the first look at what the server has. */
+    var knowsMessages: Boolean
+        get() = prefs.getBoolean("knowsMessages", false)
+        set(value) = prefs.edit().putBoolean("knowsMessages", value).apply()
+    var knowsTold: Boolean
+        get() = prefs.getBoolean("knowsTold", false)
+        set(value) = prefs.edit().putBoolean("knowsTold", value).apply()
+
+    /** The offset from UTC, in minutes, that the quiet hours on the server were made with. */
+    var nightOffset: Int
+        get() = prefs.getInt("nightOffset", 0)
+        set(value) = prefs.edit().putInt("nightOffset", value).apply()
+
+    /** Remembers the number of a message, never its text, so that it rings once. True if it was there before. */
+    @Synchronized
+    fun see(id: String): Boolean {
+        val seen = prefs.getString("seen", "")!!.lines()
+        if (id in seen) return true
+        prefs.edit().putString("seen", (listOf(id) + seen).take(400).joinToString("\n")).apply()
+        return false
+    }
+
+    /** One alarm at a time can be quiet for an hour. */
+    fun quietUntil(id: String): Long = if (prefs.getString("quietAlarm", null) == id) prefs.getLong("quietUntil", 0) else 0
+    fun setQuiet(id: String, until: Long) = prefs.edit().putString("quietAlarm", id).putLong("quietUntil", until).apply()
+
     /** The server keeps whole notifications too. It says so in its answer to a link check. */
     var serverKeepsAll: Boolean
         get() = prefs.getBoolean("keepAll", false)
