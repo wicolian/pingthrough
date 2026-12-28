@@ -1,5 +1,5 @@
 # The glass tube and capsule, rendered with Blender 4 (Cycles, CPU).
-# blender -b -P tube.py -- out=/abs/on.png w=585 h=720 spp=64 thr=3 cz=1.75 d=14 bg=#86bfee at=.66
+# blender -b -P tube.py -- out=/abs/on.png w=585 h=720 spp=64 thr=3 cz=1.75 d=14 bg=#86bfee at=.66 gpu=METAL
 # at = where the capsule is on the path, 0 to 1. state=empty|paused, theme=dark, cx cz d = camera.
 import bpy, math, sys, numpy as np
 from mathutils import Vector, Matrix
@@ -9,6 +9,10 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 S=bpy.context.scene; S.render.engine="CYCLES"; c=S.cycles; c.samples=spp; c.use_adaptive_sampling=True
 try: c.use_denoising=a.get("dn","1")=="1"; c.denoiser="OPENIMAGEDENOISE"
 except Exception as e: print("NO OIDN",e); c.use_denoising=False
+if a.get("gpu"):
+    pr=bpy.context.preferences.addons["cycles"].preferences; pr.compute_device_type=a["gpu"]; pr.get_devices()
+    for dv in pr.devices: dv.use=dv.type==a["gpu"]
+    c.device="GPU"
 c.max_bounces=9; c.transmission_bounces=9; c.transparent_max_bounces=14; c.caustics_refractive=False; c.caustics_reflective=False; c.sample_clamp_indirect=2; c.sample_clamp_direct=12; S.view_settings.exposure=float(a.get("ev",.35))
 S.render.threads_mode="FIXED"; S.render.threads=int(a.get("thr",6))
 S.render.resolution_x=W; S.render.resolution_y=H; S.render.filepath=out; S.render.image_settings.file_format="PNG"
@@ -22,7 +26,7 @@ def mat(n,col,rough=.4,metal=0,trans=0,ior=1.45,coat=0,emit=0):
     if emit: b.inputs["Emission Color"].default_value=lin(col); b.inputs["Emission Strength"].default_value=emit
     return m
 dark=theme=="dark"
-yellow=mat("cap","#ffa600" if state=="on" else "#8b8f94",.22,coat=1)
+yellow=mat("cap",a.get("cap","#ffa600" if state!="paused" else "#8b8f94"),.22,coat=1)
 rubber=mat("rubber","#141414",.55); chrome=mat("chrome","#e8e8ea",.09,1); felt=mat("felt","#f4f1ea",.8)
 glass=mat("glass","#ffffff" if not dark else "#eaf2ff",.0,trans=1,ior=1.47)
 _t=glass.node_tree; _o=_t.nodes["Material Output"]; _b=_t.nodes["Principled BSDF"]; _m=_t.nodes.new("ShaderNodeMixShader"); _tr=_t.nodes.new("ShaderNodeBsdfTransparent"); _tr.inputs[0].default_value=(.93,.95,.97,1); _lp=_t.nodes.new("ShaderNodeLightPath")
@@ -75,8 +79,13 @@ for f in ([.27,.76] if shape=="loop" else [.2,.8]):
         fine+= [(s1+(s2-s1)*k/8,r1+(r2-r1)*k/8) for k in range(8)]
     sweep("collar",fine+[prof[-1]],chrome)
 # the capsule
-if state!="empty":
-    s0=at*total; half=1.25; rb=.62
+if a.get("gate"):                                     # a closed shutter in the second ring: the capsule waits for a yes
+    s0=.76*total; q=np.linspace(0,1,12)
+    sweep("shutter",[(s0-.05,.0005)]+[(s0-.05,.71*x) for x in q[1:]]+[(s0+.05,.71*x) for x in q[:0:-1]]+[(s0+.05,.0005)],chrome)
+many=int(a.get("many",0)); gap=float(a.get("gap",1.5))
+for k_ in ([] if state=="empty" else range(max(many,1))):
+    s0=at*total-k_*gap; half=float(a.get("half",1.25)); rb=.62
+    if s0<1: break
     def body(x0,x1,ro,m,e=.05):
         prof=[(s0+x0,0.0005)]+[(s0+x0+e*(1-math.cos(q)),ro-e+e*math.sin(q)) for q in np.linspace(0,math.pi/2,8)]+[(s0+x,ro) for x in np.linspace(x0+e,x1-e,30)]+[(s0+x1-e+e*math.sin(q),ro-e+e*math.cos(q)) for q in np.linspace(0,math.pi/2,8)]+[(s0+x1,0.0005)]
         sweep("b",prof,m)
