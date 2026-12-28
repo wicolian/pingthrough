@@ -40,6 +40,8 @@ The link opens a page with the steps for that phone. A bar at the bottom tells y
 
 You make the iPhone shortcut by hand for now, in about two minutes: one trigger and one step. The page shows each tap. [Why there is no one-tap file yet](#the-iphone-shortcut-file).
 
+There is also [an iPhone app](ios/App/) that you build yourself, with a free Apple ID. It shows your agents' questions full size, copies authenticator accounts from screenshots, and gives Shortcuts the action **Send to my server**. iOS lets no app read your texts, so the automation stays.
+
 ### 3. For your agents
 
 ```sh

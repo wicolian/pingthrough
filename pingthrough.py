@@ -667,7 +667,7 @@ def qr_code(text):
 def show_qr(text):
     """Only for a person who looks at a terminal: black on white in any theme, two rows of squares in one line of text."""
     rows = qr_code(text) if sys.stdout.isatty() else None
-    if not rows or len(rows) + 8 > shutil.get_terminal_size().columns: return
+    if not rows or len(rows) + 8 > (shutil.get_terminal_size().columns or 80): return
     edge = [0] * (len(rows) + 8); rows = [edge] * 4 + [[0] * 4 + r + [0] * 4 for r in rows] + [edge] * 5
     for top, bottom in zip(rows[::2], rows[1::2]): print("\x1b[38;5;16;48;5;231m" + "".join(" ▄▀█"[2 * a + b] for a, b in zip(top, bottom)) + "\x1b[0m")
     return True
