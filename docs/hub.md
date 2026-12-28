@@ -53,7 +53,7 @@ At the TLS terminator route by path, in this order.
 
 | Path | Destination |
 |---|---|
-| /p/TOKEN/{now,answer,push,feed,stream,ack,act,read,topics,glances}, /p/TOKEN/file/* and /y/* | hub in.sock or loopback port 8796 |
+| /p/TOKEN/{now,answer,push,feed,stream,ack,act,read,topics,glances}, /p/TOKEN/file/*, /y/* and /look/* | hub in.sock or loopback port 8796 |
 | /p/TOKEN and every remaining /p/*, /setup, /accounts, /a/*, /jsQR.js, /ios/* | existing Python phone upstream |
 | /1/*, /v1/health, /_matrix/push/v1/notify, /metrics, /file/*, root JSON and topic paths | hub |
 | /health | Python for the old health check |
@@ -76,6 +76,7 @@ proxy_read_timeout 90s;
 client_max_body_size 15m;
 location ~ ^/p/[^/]+/(now|answer|push|feed|stream|ack|act|read|topics|glances|file/[^/]+)$ { proxy_pass http://hub_phone; }
 location ~ ^/(p/|a/|ios/|setup$|accounts$|jsQR[.]js$|health$) { proxy_pass http://python_phone; }
+location ^~ /look/ { proxy_pass http://hub_phone; }
 location / { proxy_pass http://hub_phone; }
 ```
 

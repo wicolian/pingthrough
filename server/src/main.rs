@@ -205,21 +205,23 @@ impl Server {
 async fn guard(req: Request, next: axum::middleware::Next) -> Response {
     // Typed URLs and links from another app are ordinary entry points.
     // Only static assets may bypass origin checks, never the paired API.
-    let asset =
-        matches!(req.method().as_str(), "GET" | "HEAD") && req.uri().path().starts_with("/y/");
+    let asset = matches!(req.method().as_str(), "GET" | "HEAD")
+        && (req.uri().path().starts_with("/y/") || req.uri().path().starts_with("/look/"));
     let mut r = if asset || same_site(req.headers()) {
         next.run(req).await
     } else {
         err(403, "foreign origin")
     };
+    r.headers_mut()
+        .entry("cache-control")
+        .or_insert("no-store".parse().unwrap());
     for (k, v) in [
-        ("cache-control", "no-store"),
         ("referrer-policy", "no-referrer"),
         ("x-content-type-options", "nosniff"),
         ("x-frame-options", "DENY"),
         (
             "content-security-policy",
-            "default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+            "default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
         ),
     ] {
         r.headers_mut().insert(k, v.parse().unwrap());
@@ -262,6 +264,8 @@ async fn serve(listen: String) -> Result<()> {
         .route("/v1/health", get(async || json(json!({"healthy":true}))))
         .route("/p/{token}/{*rest}", any(phone::handle))
         .route("/y/{*rest}", get(phone::web))
+        .route("/look/", get(phone::look))
+        .route("/look/{*rest}", get(phone::look))
         .route(
             "/1/{*rest}",
             any(pushover::handle).layer(axum::extract::DefaultBodyLimit::max(8 * 1024 * 1024)),

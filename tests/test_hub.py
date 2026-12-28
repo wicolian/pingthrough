@@ -233,6 +233,22 @@ class Hub(unittest.TestCase):
         self.cli("remove", "iphone")
         self.assertEqual(self.http(f"/p/{self.token}/now")[0], 403)
 
+    def test_public_approval_assets_are_cacheable_but_phone_data_is_private(self):
+        with urllib.request.urlopen(f"{self.address}/y/{self.token}/") as page:
+            policy = page.headers["Content-Security-Policy"]
+            for kind in ("style", "font", "img"):
+                self.assertIn(kind + "-src 'self'", policy)
+            self.assertEqual(page.headers["Cache-Control"], "no-store")
+        for asset, expected in (("look.css", "text/css"), ("look.js", "text/javascript"),
+                                ("onest.woff2", "font/woff2"), ("gate-night.webp", "image/webp"),
+                                ("github.png", "image/png")):
+            with urllib.request.urlopen(self.address + "/look/" + asset) as r:
+                self.assertEqual(r.headers.get_content_type(), expected)
+                self.assertEqual(r.headers["Cache-Control"], "public, max-age=3600")
+                self.assertTrue(r.read())
+        for name in ("", "..", "../config.json", "%2e%2e/config.json", "look.css.bak", "missing.png"):
+            self.request("/look/" + name, status=404)
+
     def test_mcp_roundtrip(self):
         calls = [("publish", {"topic": "build", "message": "done"}),
                  ("subscribe", {"topic": "build", "since": "all", "wait_seconds": 0})]

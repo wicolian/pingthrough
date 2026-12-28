@@ -1,5 +1,21 @@
 use super::*;
 
+pub async fn look(req: Request) -> Response {
+    static ASSETS: &[(&str, &str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/look.rs"));
+    let Some(&(_, mime, bytes)) = ASSETS.iter().find(|(path, _, _)| *path == req.uri().path())
+    else {
+        return err(404, "not found");
+    };
+    (
+        [
+            ("content-type", mime),
+            ("cache-control", "public, max-age=3600"),
+        ],
+        bytes,
+    )
+        .into_response()
+}
+
 pub async fn web(req: Request) -> Response {
     let rest = &req.uri().path()[3..];
     let (status, mime, data): (StatusCode, _, &[u8]) = match rest {
