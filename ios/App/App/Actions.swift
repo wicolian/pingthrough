@@ -14,7 +14,7 @@ struct SendToMyServer: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
         guard let link = Phone.link else { throw Trouble.notConnected }
         do {
-            return .result(value: switch try await Outbox.send(text, from: sender ?? "", through: Server(link: link)) {
+            let said = switch try await Outbox.send(text, from: sender ?? "", through: Server(link: link)) {
             case .kept: "It got through."
             case .duplicate: "This code was there already."
             case .heldBack: "Not kept: it is about money or identity."
@@ -22,7 +22,8 @@ struct SendToMyServer: AppIntent {
             case .empty: "There was no text to send."
             case .paused: "Paused. Nothing left this phone."
             case .failed: "It did not arrive."
-            })
+            }
+            return .result(value: said)
         } catch Server.Problem.removed { throw Trouble.removed } catch { throw Trouble.unreachable }
     }
 

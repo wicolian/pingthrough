@@ -1,0 +1,720 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		E8A8C0BDB58F94DD8B522652 /* Onest.ttf in App */ = {
+			isa = PBXBuildFile;
+			fileRef = 5C47949940DEE18959BBF011 /* Onest.ttf */;
+		};
+		6AB1F48DC13BFEC6249C27BD /* Onest.ttf in Share */ = {
+			isa = PBXBuildFile;
+			fileRef = 5C47949940DEE18959BBF011 /* Onest.ttf */;
+		};
+		3232B0B13594045196BCEEEA /* pictures/empty.jpg in App */ = {
+			isa = PBXBuildFile;
+			fileRef = 5813C22217BAB4E294CB0929 /* empty.jpg */;
+		};
+		4B2D3E73CC6EFCF0577573CF /* pictures/empty.jpg in Share */ = {
+			isa = PBXBuildFile;
+			fileRef = 5813C22217BAB4E294CB0929 /* empty.jpg */;
+		};
+		D886A24522F0AC3FBA2345D9 /* pictures/on.jpg in App */ = {
+			isa = PBXBuildFile;
+			fileRef = 9343F32F4184FDB7A5C8228E /* on.jpg */;
+		};
+		342BB04CA819029D2934E47E /* pictures/on.jpg in Share */ = {
+			isa = PBXBuildFile;
+			fileRef = 9343F32F4184FDB7A5C8228E /* on.jpg */;
+		};
+		9DF5DB786B5787EBE17F9CE2 /* pictures/top.jpg in App */ = {
+			isa = PBXBuildFile;
+			fileRef = BC1E74F76CF266F47CC181D5 /* top.jpg */;
+		};
+		AD3567B8569F829D9ADF4E4C /* pictures/top.jpg in Share */ = {
+			isa = PBXBuildFile;
+			fileRef = BC1E74F76CF266F47CC181D5 /* top.jpg */;
+		};
+		F5A35563F42B8EDCE00B944A /* pictures/out.jpg in App */ = {
+			isa = PBXBuildFile;
+			fileRef = C2194D285704AC5E0BCA53C5 /* out.jpg */;
+		};
+		931A0E9A8C41B52889C6648E /* pictures/out.jpg in Share */ = {
+			isa = PBXBuildFile;
+			fileRef = C2194D285704AC5E0BCA53C5 /* out.jpg */;
+		};
+		9B28FB16AA9620235D8C5741 /* pictures/paused.jpg in App */ = {
+			isa = PBXBuildFile;
+			fileRef = AFDAA051BB1D31B0EEDDB4D2 /* paused.jpg */;
+		};
+		FF686E79E116C2C9BEB1AEB8 /* pictures/paused.jpg in Share */ = {
+			isa = PBXBuildFile;
+			fileRef = AFDAA051BB1D31B0EEDDB4D2 /* paused.jpg */;
+		};
+		5801F80E7309917FA40E8ACE /* pictures/night.jpg in App */ = {
+			isa = PBXBuildFile;
+			fileRef = 7560F8751A9EEDF40C2D3CB4 /* night.jpg */;
+		};
+		C9782E11207C33CC487F868F /* pictures/night.jpg in Share */ = {
+			isa = PBXBuildFile;
+			fileRef = 7560F8751A9EEDF40C2D3CB4 /* night.jpg */;
+		};
+		7C662C8FE10CF3E7512D239E /* pictures/gate.jpg in App */ = {
+			isa = PBXBuildFile;
+			fileRef = B9FDC243335FFA3F7A2992BD /* gate.jpg */;
+		};
+		016A0B9A2C83F71FD65F8455 /* pictures/gate.jpg in Share */ = {
+			isa = PBXBuildFile;
+			fileRef = B9FDC243335FFA3F7A2992BD /* gate.jpg */;
+		};
+		E78E6417146D2B5B5B61E398 /* pictures/many.jpg in App */ = {
+			isa = PBXBuildFile;
+			fileRef = 23902DB98BC5AA60368FD712 /* many.jpg */;
+		};
+		4E27FAAB4594A4C6C68025A4 /* pictures/many.jpg in Share */ = {
+			isa = PBXBuildFile;
+			fileRef = 23902DB98BC5AA60368FD712 /* many.jpg */;
+		};
+		0C32E7457EE2E5784702235A /* pictures/in.jpg in App */ = {
+			isa = PBXBuildFile;
+			fileRef = 23EF0476CC47238122F6857B /* in.jpg */;
+		};
+		56C101738CD79877092CC19B /* pictures/in.jpg in Share */ = {
+			isa = PBXBuildFile;
+			fileRef = 23EF0476CC47238122F6857B /* in.jpg */;
+		};
+		04C7E9839CD7286AC1207A66 /* pictures/peek.jpg in App */ = {
+			isa = PBXBuildFile;
+			fileRef = 5735AF824E648254AD596C9B /* peek.jpg */;
+		};
+		AC69C29D744F5361C2D3631C /* pictures/peek.jpg in Share */ = {
+			isa = PBXBuildFile;
+			fileRef = 5735AF824E648254AD596C9B /* peek.jpg */;
+		};
+		A1E33F2B189FAB8FCF971F75 /* pictures/alarm.jpg in App */ = {
+			isa = PBXBuildFile;
+			fileRef = 939E6ACF47926CC8B943377E /* alarm.jpg */;
+		};
+		76EF979CFB6041DD249C87F3 /* pictures/alarm.jpg in Share */ = {
+			isa = PBXBuildFile;
+			fileRef = 939E6ACF47926CC8B943377E /* alarm.jpg */;
+		};
+		5DAFC06EBAADB2617F3D35E6 /* embed file */ = {
+			isa = PBXBuildFile;
+			fileRef = 8D4FDC061939A4D35EC68C03;
+			settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); };
+		};
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		0825F188114F56B44E6DCCA3 /* proxy Share */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595;
+			proxyType = 1;
+			remoteGlobalIDString = 79FAC34C2677855E7313D374;
+			remoteInfo = Share;
+		};
+		9036C6CA7FB89FB90AB7E24D /* proxy App */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595;
+			proxyType = 1;
+			remoteGlobalIDString = 76F0A0B98764D72E8C96B04F;
+			remoteInfo = App;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		269605D45C104F12CBCDC8FB /* embed */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				5DAFC06EBAADB2617F3D35E6 /* embed file */,
+			);
+			name = "Embed Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		5C47949940DEE18959BBF011 /* file Onest.ttf */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = file;
+			name = "Onest.ttf";
+			path = "../../design/Onest.ttf";
+			sourceTree = SOURCE_ROOT;
+		};
+		5813C22217BAB4E294CB0929 /* file pictures/empty.jpg */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.jpeg;
+			name = "empty.jpg";
+			path = "../../design/pictures/empty.jpg";
+			sourceTree = SOURCE_ROOT;
+		};
+		9343F32F4184FDB7A5C8228E /* file pictures/on.jpg */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.jpeg;
+			name = "on.jpg";
+			path = "../../design/pictures/on.jpg";
+			sourceTree = SOURCE_ROOT;
+		};
+		BC1E74F76CF266F47CC181D5 /* file pictures/top.jpg */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.jpeg;
+			name = "top.jpg";
+			path = "../../design/pictures/top.jpg";
+			sourceTree = SOURCE_ROOT;
+		};
+		C2194D285704AC5E0BCA53C5 /* file pictures/out.jpg */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.jpeg;
+			name = "out.jpg";
+			path = "../../design/pictures/out.jpg";
+			sourceTree = SOURCE_ROOT;
+		};
+		AFDAA051BB1D31B0EEDDB4D2 /* file pictures/paused.jpg */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.jpeg;
+			name = "paused.jpg";
+			path = "../../design/pictures/paused.jpg";
+			sourceTree = SOURCE_ROOT;
+		};
+		7560F8751A9EEDF40C2D3CB4 /* file pictures/night.jpg */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.jpeg;
+			name = "night.jpg";
+			path = "../../design/pictures/night.jpg";
+			sourceTree = SOURCE_ROOT;
+		};
+		B9FDC243335FFA3F7A2992BD /* file pictures/gate.jpg */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.jpeg;
+			name = "gate.jpg";
+			path = "../../design/pictures/gate.jpg";
+			sourceTree = SOURCE_ROOT;
+		};
+		23902DB98BC5AA60368FD712 /* file pictures/many.jpg */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.jpeg;
+			name = "many.jpg";
+			path = "../../design/pictures/many.jpg";
+			sourceTree = SOURCE_ROOT;
+		};
+		23EF0476CC47238122F6857B /* file pictures/in.jpg */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.jpeg;
+			name = "in.jpg";
+			path = "../../design/pictures/in.jpg";
+			sourceTree = SOURCE_ROOT;
+		};
+		5735AF824E648254AD596C9B /* file pictures/peek.jpg */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.jpeg;
+			name = "peek.jpg";
+			path = "../../design/pictures/peek.jpg";
+			sourceTree = SOURCE_ROOT;
+		};
+		939E6ACF47926CC8B943377E /* file pictures/alarm.jpg */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.jpeg;
+			name = "alarm.jpg";
+			path = "../../design/pictures/alarm.jpg";
+			sourceTree = SOURCE_ROOT;
+		};
+		B43B734FA817BD6AE81742C4 /* cfg Pingthrough.xcconfig */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			name = Pingthrough.xcconfig;
+			path = Config/Pingthrough.xcconfig;
+			sourceTree = "<group>";
+		};
+		889E4E010CEFC4E98D950D01 /* cfg Local.example.xcconfig */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			name = Local.example.xcconfig;
+			path = Config/Local.example.xcconfig;
+			sourceTree = "<group>";
+		};
+		70E33C87A3EE1AF4DFB092DC /* cfg App.plist */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			name = App.plist;
+			path = Config/App.plist;
+			sourceTree = "<group>";
+		};
+		A654AC063014BEA046E729F2 /* cfg Share.plist */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			name = Share.plist;
+			path = Config/Share.plist;
+			sourceTree = "<group>";
+		};
+		9034C344497E730B2663D459 /* cfg Pingthrough.entitlements */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			name = Pingthrough.entitlements;
+			path = Config/Pingthrough.entitlements;
+			sourceTree = "<group>";
+		};
+		48CF2161755855FB104926EF /* product App */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = Pingthrough.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		8D4FDC061939A4D35EC68C03 /* product Share */ = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.app-extension";
+			includeInIndex = 0;
+			path = PingthroughShare.appex;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		59AFD90F60726BBE6DD123BB /* product Tests */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = PingthroughTests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		AC863F346E618F9A959B5C95 /* App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = App;
+			sourceTree = "<group>";
+		};
+		A6156EA9D66FEF24E87E841F /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		5A95A425F74314A96F13A2F1 /* Share */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Share;
+			sourceTree = "<group>";
+		};
+		90792DE52961C34118F976EB /* Tests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Tests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		009A29F365CABAFCBB6A0BC8 /* frameworks App */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		61E3028EE319DED540149E50 /* frameworks Share */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A6A83BA0BF9B22E5D42CCB9A /* frameworks Tests */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		FA535FFB25E1FD20341652F9 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				B43B734FA817BD6AE81742C4 /* cfg Pingthrough.xcconfig */,
+				889E4E010CEFC4E98D950D01 /* cfg Local.example.xcconfig */,
+				70E33C87A3EE1AF4DFB092DC /* cfg App.plist */,
+				A654AC063014BEA046E729F2 /* cfg Share.plist */,
+				9034C344497E730B2663D459 /* cfg Pingthrough.entitlements */,
+			);
+			name = Config;
+			sourceTree = "<group>";
+		};
+		1AFA74DA05CA145D3418AAD9 /* Design */ = {
+			isa = PBXGroup;
+			children = (
+				5C47949940DEE18959BBF011 /* file Onest.ttf */,
+				5813C22217BAB4E294CB0929 /* file pictures/empty.jpg */,
+				9343F32F4184FDB7A5C8228E /* file pictures/on.jpg */,
+				BC1E74F76CF266F47CC181D5 /* file pictures/top.jpg */,
+				C2194D285704AC5E0BCA53C5 /* file pictures/out.jpg */,
+				AFDAA051BB1D31B0EEDDB4D2 /* file pictures/paused.jpg */,
+				7560F8751A9EEDF40C2D3CB4 /* file pictures/night.jpg */,
+				B9FDC243335FFA3F7A2992BD /* file pictures/gate.jpg */,
+				23902DB98BC5AA60368FD712 /* file pictures/many.jpg */,
+				23EF0476CC47238122F6857B /* file pictures/in.jpg */,
+				5735AF824E648254AD596C9B /* file pictures/peek.jpg */,
+				939E6ACF47926CC8B943377E /* file pictures/alarm.jpg */,
+			);
+			name = Design;
+			sourceTree = "<group>";
+		};
+		068F80C7519D0528FB08E821 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				48CF2161755855FB104926EF /* product App */,
+				8D4FDC061939A4D35EC68C03 /* product Share */,
+				59AFD90F60726BBE6DD123BB /* product Tests */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		63A9F0EA7BB98050796B649E /* root */ = {
+			isa = PBXGroup;
+			children = (
+				AC863F346E618F9A959B5C95 /* App */,
+				A6156EA9D66FEF24E87E841F /* Shared */,
+				5A95A425F74314A96F13A2F1 /* Share */,
+				90792DE52961C34118F976EB /* Tests */,
+				1AFA74DA05CA145D3418AAD9 /* Design */,
+				FA535FFB25E1FD20341652F9 /* Config */,
+				068F80C7519D0528FB08E821 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		76F0A0B98764D72E8C96B04F /* target App */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B44B4F787CC3C2DC1524969D;
+			buildPhases = (
+				AEDC6047CF94BFE4D7F5D66F /* sources App */,
+				009A29F365CABAFCBB6A0BC8 /* frameworks App */,
+				08CCC3D3260ACE3C6FA0CA55 /* resources App */,
+				269605D45C104F12CBCDC8FB /* embed */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				ECD430862EA849A48430E5D8 /* depends Share */,
+			);
+			fileSystemSynchronizedGroups = (
+				AC863F346E618F9A959B5C95 /* App */,
+				A6156EA9D66FEF24E87E841F /* Shared */,
+			);
+			name = Pingthrough;
+			productName = App;
+			productReference = 48CF2161755855FB104926EF;
+			productType = "com.apple.product-type.application";
+		};
+		79FAC34C2677855E7313D374 /* target Share */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A159586B0E56FE83A28F8163;
+			buildPhases = (
+				F8B54EFCFDB6914681D1710F /* sources Share */,
+				61E3028EE319DED540149E50 /* frameworks Share */,
+				31DAA931CEF8F7AE6EDA59ED /* resources Share */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5A95A425F74314A96F13A2F1 /* Share */,
+				A6156EA9D66FEF24E87E841F /* Shared */,
+			);
+			name = PingthroughShare;
+			productName = Share;
+			productReference = 8D4FDC061939A4D35EC68C03;
+			productType = "com.apple.product-type.app-extension";
+		};
+		4BA32186BF4E1F7730CAAA25 /* target Tests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A6DE9205E39B73ABD05B2B80;
+			buildPhases = (
+				452CF8F16BD822ADB9BF6192 /* sources Tests */,
+				A6A83BA0BF9B22E5D42CCB9A /* frameworks Tests */,
+				5BBF6004B613DFDA08F991F3 /* resources Tests */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F956A043ADA61FBA239330CC /* depends App */,
+			);
+			fileSystemSynchronizedGroups = (
+				90792DE52961C34118F976EB /* Tests */,
+			);
+			name = PingthroughTests;
+			productName = Tests;
+			productReference = 59AFD90F60726BBE6DD123BB;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		46F86FAA6BBF9AC94A7E4595 /* project */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 2600;
+			};
+			buildConfigurationList = 37AD564ABA6DAE56913E1CC9;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 63A9F0EA7BB98050796B649E;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 068F80C7519D0528FB08E821;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				76F0A0B98764D72E8C96B04F /* target App */,
+				79FAC34C2677855E7313D374 /* target Share */,
+				4BA32186BF4E1F7730CAAA25 /* target Tests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		08CCC3D3260ACE3C6FA0CA55 /* resources App */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E8A8C0BDB58F94DD8B522652 /* Onest.ttf in App */,
+				3232B0B13594045196BCEEEA /* pictures/empty.jpg in App */,
+				D886A24522F0AC3FBA2345D9 /* pictures/on.jpg in App */,
+				9DF5DB786B5787EBE17F9CE2 /* pictures/top.jpg in App */,
+				F5A35563F42B8EDCE00B944A /* pictures/out.jpg in App */,
+				9B28FB16AA9620235D8C5741 /* pictures/paused.jpg in App */,
+				5801F80E7309917FA40E8ACE /* pictures/night.jpg in App */,
+				7C662C8FE10CF3E7512D239E /* pictures/gate.jpg in App */,
+				E78E6417146D2B5B5B61E398 /* pictures/many.jpg in App */,
+				0C32E7457EE2E5784702235A /* pictures/in.jpg in App */,
+				04C7E9839CD7286AC1207A66 /* pictures/peek.jpg in App */,
+				A1E33F2B189FAB8FCF971F75 /* pictures/alarm.jpg in App */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		31DAA931CEF8F7AE6EDA59ED /* resources Share */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6AB1F48DC13BFEC6249C27BD /* Onest.ttf in Share */,
+				4B2D3E73CC6EFCF0577573CF /* pictures/empty.jpg in Share */,
+				342BB04CA819029D2934E47E /* pictures/on.jpg in Share */,
+				AD3567B8569F829D9ADF4E4C /* pictures/top.jpg in Share */,
+				931A0E9A8C41B52889C6648E /* pictures/out.jpg in Share */,
+				FF686E79E116C2C9BEB1AEB8 /* pictures/paused.jpg in Share */,
+				C9782E11207C33CC487F868F /* pictures/night.jpg in Share */,
+				016A0B9A2C83F71FD65F8455 /* pictures/gate.jpg in Share */,
+				4E27FAAB4594A4C6C68025A4 /* pictures/many.jpg in Share */,
+				56C101738CD79877092CC19B /* pictures/in.jpg in Share */,
+				AC69C29D744F5361C2D3631C /* pictures/peek.jpg in Share */,
+				76EF979CFB6041DD249C87F3 /* pictures/alarm.jpg in Share */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5BBF6004B613DFDA08F991F3 /* resources Tests */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		AEDC6047CF94BFE4D7F5D66F /* sources App */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F8B54EFCFDB6914681D1710F /* sources Share */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		452CF8F16BD822ADB9BF6192 /* sources Tests */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		ECD430862EA849A48430E5D8 /* depends Share */ = {
+			isa = PBXTargetDependency;
+			target = 79FAC34C2677855E7313D374;
+			targetProxy = 0825F188114F56B44E6DCCA3;
+		};
+		F956A043ADA61FBA239330CC /* depends App */ = {
+			isa = PBXTargetDependency;
+			target = 76F0A0B98764D72E8C96B04F;
+			targetProxy = 9036C6CA7FB89FB90AB7E24D;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		4A82E8A0F3530FA707F49670 /* project Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B43B734FA817BD6AE81742C4;
+			buildSettings = {
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		1A0FDD1B8F0357F6959505AB /* project Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B43B734FA817BD6AE81742C4;
+			buildSettings = {
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		9FE309799434D052C2C7F548 /* App Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/Pingthrough.entitlements;
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_FILE = Config/App.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Pingthrough;
+				INFOPLIST_KEY_NSCameraUsageDescription = "To read the QR code of your server or your authenticator app. No picture is kept.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Only to delete the screenshots you picked, after you say so.";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PINGTHROUGH_ID)";
+				PRODUCT_NAME = Pingthrough;
+			};
+			name = Debug;
+		};
+		19BB983D21784589A2F73DE1 /* App Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/Pingthrough.entitlements;
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_FILE = Config/App.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Pingthrough;
+				INFOPLIST_KEY_NSCameraUsageDescription = "To read the QR code of your server or your authenticator app. No picture is kept.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Only to delete the screenshots you picked, after you say so.";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PINGTHROUGH_ID)";
+				PRODUCT_NAME = Pingthrough;
+			};
+			name = Release;
+		};
+		B3330471C95F7D16FC635016 /* Share Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/Pingthrough.entitlements;
+				INFOPLIST_FILE = Config/Share.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Pingthrough;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PINGTHROUGH_ID).share";
+				PRODUCT_NAME = PingthroughShare;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		06188B131767EEB0208AC5CE /* Share Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/Pingthrough.entitlements;
+				INFOPLIST_FILE = Config/Share.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Pingthrough;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PINGTHROUGH_ID).share";
+				PRODUCT_NAME = PingthroughShare;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		6ED2A26430BB9A530BDA0EA3 /* Tests Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PINGTHROUGH_ID).tests";
+				PRODUCT_NAME = PingthroughTests;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Pingthrough.app/Pingthrough";
+			};
+			name = Debug;
+		};
+		60A8ABEE12A813A2BF531A4C /* Tests Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PINGTHROUGH_ID).tests";
+				PRODUCT_NAME = PingthroughTests;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Pingthrough.app/Pingthrough";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		37AD564ABA6DAE56913E1CC9 /* list project */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4A82E8A0F3530FA707F49670 /* project Debug */,
+				1A0FDD1B8F0357F6959505AB /* project Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B44B4F787CC3C2DC1524969D /* list App */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9FE309799434D052C2C7F548 /* App Debug */,
+				19BB983D21784589A2F73DE1 /* App Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A159586B0E56FE83A28F8163 /* list Share */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B3330471C95F7D16FC635016 /* Share Debug */,
+				06188B131767EEB0208AC5CE /* Share Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A6DE9205E39B73ABD05B2B80 /* list Tests */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6ED2A26430BB9A530BDA0EA3 /* Tests Debug */,
+				60A8ABEE12A813A2BF531A4C /* Tests Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+}
