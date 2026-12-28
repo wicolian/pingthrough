@@ -111,7 +111,7 @@ extension Server {
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Problem.refused((response as? HTTPURLResponse)?.statusCode ?? 0) }
         for try await line in lines.lines {
             if paused() { throw Problem.paused }
-            if let e = try? JSONDecoder().decode(Event.self, from: Data(line.utf8)), ["message", "clear", "delete"].contains(e.event) { await news() }
+            if let e = try? JSONDecoder().decode(Event.self, from: Data(line.utf8)), ["message", "clear", "delete", "questions"].contains(e.event) { await news() }
         }
     }
 }
