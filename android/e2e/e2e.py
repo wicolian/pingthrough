@@ -421,12 +421,10 @@ def put_exports():
         if len(on_phone()) == 3: return on_phone()
     raise RuntimeError("the phone did not find the pictures")
 
-def share(*ids):
-    """What the share button of a photo app does."""
-    uris = [f"content://media/external/images/media/{i}" for i in ids]
-    extra = f"-a android.intent.action.SEND --eu android.intent.extra.STREAM {uris[0]}" if len(uris) == 1 else \
-        f"-a android.intent.action.SEND_MULTIPLE --eua android.intent.extra.STREAM {','.join(uris)}"
-    sh(f"am start -W -f 0x10000001 {extra} -t image/png -n {PKG}/.ImportActivity"); time.sleep(4)
+def share(i):
+    """What the share button of a photo app does. The address is also the data, because the shell gives its permission only for that."""
+    uri = f"content://media/external/images/media/{i}"
+    sh(f"am start -W -f 0x10000001 -a android.intent.action.SEND --eu android.intent.extra.STREAM {uri} -d {uri} -t image/png -n {PKG}/.ImportActivity"); time.sleep(4)
 
 def authenticator(server):
     """An export in three pictures: one is shared from a photo app, two are chosen in the app."""
@@ -443,7 +441,7 @@ def authenticator(server):
     time.sleep(4)
     note(f"chosen in the picker: {chosen}")
     if not check("the pictures can be chosen in the app", len(server.accounts) == 30, len(server.accounts)):
-        share(*ids.values())
+        for i in ids.values(): share(i)
     shot("33-import-done")
     check("all accounts of the three codes arrive", len(server.accounts) == 30 and find("accounts are in.") is not None, len(server.accounts))
     check("the bank account in the export never left the phone", not any("Bank" in name for uri in server.uris for name, _ in accounts_in(uri)))
@@ -510,7 +508,7 @@ def first_look(server):
         change()
         sh(f"pm clear {PKG}"); time.sleep(1)
         open_app(); shot(f"50-{name}-connect")
-        tap("Paste a link instead", 5, scroll=True); shot(f"51-{name}-paste")
+        tap("Paste a link instead", 5, scroll=True); shot(f"51-{name}-paste"); tap("Use the camera", 5, scroll=True)
         open_app(); sh(f"pm grant {PKG} android.permission.CAMERA", check=False); tap("Open camera", 5, scroll=True); time.sleep(4); shot(f"52-{name}-camera")
         open_link(server.url); shot(f"53-{name}-pair"); tap("Connect", 5, scroll=True); time.sleep(3); open_app(); shot(f"54-{name}-notification")
         sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS"); open_app(); shot(f"55-{name}-texts")

@@ -90,7 +90,25 @@ fun Activity.setEdgeToEdge(layout: Int, onInsets: (left: Int, top: Int, right: I
 }
 
 /** The screen that every [Page] is shown on. */
-fun Activity.setPage() = setEdgeToEdge(R.layout.page) { left, top, right, bottom, keyboard ->
+fun Activity.setPage() {
+    // What scrolls up must not run into the clock.
+    val shade = View(this)
+    shade.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    fillPage(shade)
+    addContentView(shade, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0))
+    val screen = findViewById<View>(R.id.screen)
+    screen.setOnScrollChangeListener { _, _, y, _, _ ->
+        shade.setBackgroundColor(findViewById<Stage>(R.id.stage).sky)
+        shade.alpha = (y / (24f * resources.displayMetrics.density)).coerceIn(0f, 1f)
+    }
+    shade.alpha = 0f
+}
+
+private fun Activity.fillPage(shade: View) = setEdgeToEdge(R.layout.page) { left, top, right, bottom, keyboard ->
+    shade.layoutParams?.let {
+        it.height = top
+        shade.requestLayout()
+    }
     fun margin(id: Int, change: (ViewGroup.MarginLayoutParams) -> Unit) = findViewById<View>(id).run {
         change(layoutParams as ViewGroup.MarginLayoutParams)
         requestLayout()
@@ -136,9 +154,14 @@ fun Activity.show(page: Page) {
     text(R.id.problem, page.problem)
 
     findViewById<TextView>(R.id.huge).run {
-        val height = dp(page.hugeSize)
+        // The font has much air above and below. The box needs it to draw, the page does not.
+        val height = dp(page.hugeSize * 130 / 100)
         if (layoutParams.height != height) {
-            layoutParams.height = height
+            (layoutParams as ViewGroup.MarginLayoutParams).run {
+                this.height = height
+                topMargin = -dp(page.hugeSize * 18 / 100)
+                bottomMargin = dp(18 - page.hugeSize * 14 / 100)
+            }
             setAutoSizeTextTypeUniformWithConfiguration(32, page.hugeSize, 1, TypedValue.COMPLEX_UNIT_DIP)
         }
     }
@@ -151,7 +174,11 @@ fun Activity.show(page: Page) {
         text(R.id.noteText, it.text)
         text(R.id.noteTime, it.time)
     }
-    findViewById<View>(R.id.shots).show(page.shots)
+    val short = resources.configuration.screenHeightDp < 700
+    findViewById<View>(R.id.shots).run {
+        show(page.shots)
+        layoutParams.width = minOf(dp(326), resources.displayMetrics.widthPixels - 2 * resources.getDimensionPixelSize(R.dimen.side))
+    }
     findViewById<View>(R.id.command).show(page.command != null)
     page.command?.let { command ->
         text(R.id.commandText, command)
@@ -189,8 +216,11 @@ fun Activity.show(page: Page) {
         if (paddingBottom != bottom) setPadding(paddingLeft, paddingTop, paddingRight, bottom)
     }
     findViewById<View>(R.id.room).run {
-        (layoutParams as LinearLayout.LayoutParams).weight = if (page.tallSheet) 0f else 1f
-        minimumHeight = dp(if (page.note != null || page.shots) 190 else 150)
+        (layoutParams as LinearLayout.LayoutParams).run {
+            weight = if (page.tallSheet) 0f else 1f
+            height = if (page.tallSheet) dp(if (short) 80 else 130) else 0
+        }
+        minimumHeight = dp(when { short -> 110; page.note != null || page.shots -> 190; else -> 150 })
     }
     (sheet.layoutParams as LinearLayout.LayoutParams).weight = if (page.tallSheet) 1f else 0f
     sheet.minimumHeight = dp(if (page.tallSheet) 0 else 190)
@@ -209,7 +239,6 @@ private fun Activity.pair(id: Int, visible: Boolean) = findViewById<LinearLayout
     for (i in 0 until childCount) getChildAt(i).takeIf { it is TextView }?.let {
         val size = it.layoutParams as LinearLayout.LayoutParams
         size.width = if (stack) ViewGroup.LayoutParams.MATCH_PARENT else 0
-        size.height = if (stack) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT
         size.weight = if (stack) 0f else 1f
     }
 }
