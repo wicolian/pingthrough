@@ -62,6 +62,7 @@ fn plain(text: &str) -> String {
 fn choices(raw: &str) -> Result<Vec<String>> {
     static RESERVED: LazyLock<regex::Regex> =
         LazyLock::new(|| regex::Regex::new(r"(?i)^\W*(yes|no)\b").unwrap());
+    ensure!(raw.len() <= 8192, "choices too long");
     let values: Vec<String> = serde_json::from_str(if raw.is_empty() { "[]" } else { raw })?;
     let mut seen = HashSet::new();
     ensure!(
